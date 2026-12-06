@@ -1,5 +1,14 @@
 # 发布说明
 
+## 主程序 v0.1.7-7-g206f72c7 — 2026-12-06
+
+- APK 构建提交与发布标签目标为 `206f72c7f0c4abb0e6eee80c59a5c1844403a500`；仅发布主程序 `armeabi-v7a`、`arm64-v8a`、`x86`、`x86_64`，versionCode 分别为 `151`、`152`、`153`、`154`。
+- 快速粘贴建议和展开工具栏均保留表情入口；恢复上次 Emoji/颜文字分类、页码和最近使用页，修复历史页缓存不刷新。
+- 长按菜单使用带圆角的 Material 3 DropdownMenu，对齐旧系统菜单的 196dp 最小宽度、字体、图标间距与系统主题颜色；菜单本身不直接从键盘壁纸取色。
+- 剪切板右上角新增截图原图清理，显示数量并二次确认；仅删除现存剪切板截图对应的系统原图，保留剪切板副本及固定状态，不纳入确认后新截的图片。
+- 32 项 JVM 单元测试、独立包内存数据库的图片/固定记录保留测试通过；四种 ABI Release 已验签并核对 ELF/资源清单。未使用用户真实图库进行删除测试，不增加未验证架构的实机兼容性结论。
+- 增强 Rime 插件未更新，继续使用 [GitLab v0.1.6 的 arm64 插件](https://gitlab.com/xusu616/fcitx5-android-chinese-ime-lm/-/releases/v0.1.6/downloads/org.fcitx.fcitx5.android.plugin.rime.neural-v0.1.6-0-g665833f4-arm64-v8a-release.apk)；版本及源码仍为 `v0.1.6-0-g665833f4` / `665833f4e5d41bbb2cadbd4b2da16d8ac24ae6b3`。
+
 ## 主程序 0.1.7 — 2026-11-24
 
 - 本次仅更新主程序，**增强 Rime 插件没有更新**，不重复上传插件 APK。GitHub 和 GitLab 均继续使用 [GitLab v0.1.6 的插件 APK](https://gitlab.com/xusu616/fcitx5-android-chinese-ime-lm/-/releases/v0.1.6/downloads/org.fcitx.fcitx5.android.plugin.rime.neural-v0.1.6-0-g665833f4-arm64-v8a-release.apk)。插件源码提交仍为 `665833f4e5d41bbb2cadbd4b2da16d8ac24ae6b3`，完整版本仍为 `v0.1.6-0-g665833f4`，仅提供 `arm64-v8a`。
