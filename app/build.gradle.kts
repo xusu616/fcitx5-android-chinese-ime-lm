@@ -6,11 +6,14 @@ plugins {
     id("org.fcitx.fcitx5.android.fcitx-component")
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "org.fcitx.fcitx5.android"
+    // Compose uses the project's Lifecycle 2.11 runtime, whose Compose artifact requires API 37.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "org.fcitx.fcitx5.android"
@@ -34,6 +37,7 @@ android {
     }
 
     buildFeatures {
+        compose = true
         viewBinding = true
         resValues = true
     }
@@ -108,6 +112,9 @@ dependencies {
     implementation(libs.androidx.startup)
     implementation(libs.androidx.viewpager2)
     implementation(libs.material)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui)
     implementation(libs.arrow.core)
     implementation(libs.arrow.functions)
     implementation(libs.imagecropper)

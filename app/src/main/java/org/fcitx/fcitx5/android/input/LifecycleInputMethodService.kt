@@ -10,17 +10,26 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
-open class LifecycleInputMethodService : InputMethodService(), LifecycleOwner {
+open class LifecycleInputMethodService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner {
 
     private val lifecycleRegistry by lazy { LifecycleRegistry(this) }
 
     override val lifecycle = lifecycleRegistry
 
+    private val savedStateController = SavedStateRegistryController.create(this)
+    override val savedStateRegistry get() = savedStateController.savedStateRegistry
+
     @CallSuper
     override fun onCreate() {
         super.onCreate()
+        // IME menus are transient; there is no Activity saved-state bundle to restore.
+        savedStateController.performRestore(null)
         window.window!!.decorView.setViewTreeLifecycleOwner(this)
+        window.window!!.decorView.setViewTreeSavedStateRegistryOwner(this)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
     }
