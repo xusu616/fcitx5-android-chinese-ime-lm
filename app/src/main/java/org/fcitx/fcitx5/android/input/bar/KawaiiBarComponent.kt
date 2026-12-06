@@ -245,7 +245,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             expandToolbarByDefault == isToolbarManuallyToggled -> IdleUi.State.Empty
             else -> IdleUi.State.Toolbar
         }
-        idleUi.clipboardToolbarEmojiButton.isVisible = newState == IdleUi.State.Toolbar &&
+        idleUi.clipboardToolbarEmojiButton.isVisible =
+            (newState == IdleUi.State.Toolbar || newState == IdleUi.State.Clipboard) &&
             clipboardSuggestionState.showToolbarEmojiButton(toolbarEmojiKey.getValue())
         if (newState != IdleUi.State.Clipboard) dismissClipboardEntryMenu()
         if (newState == idleUi.currentState) return
