@@ -134,6 +134,7 @@ class PickerWindow(
                 }
 
                 override fun onPageSelected(position: Int) {
+                    if (position == 0) pickerPagesAdapter.refreshRecent()
                     tabsUi.activateTab(pickerPagesAdapter.getCategoryIndexOfPage(position))
                     val selected = pickerPagesAdapter.getPagePosition(position)
                     savedCategory = selected.categoryIndex
@@ -158,6 +159,7 @@ class PickerWindow(
     override fun onAttached() {
         pickerLayout.embeddedKeyboard.also {
             val position = PickerPagePosition(savedCategory, savedPage)
+            pickerPagesAdapter.refreshRecent()
             pickerPagesAdapter.refreshIfNeeded()
             restorePage(position)
             it.onReturnDrawableUpdate(returnKeyDrawable.resourceId)

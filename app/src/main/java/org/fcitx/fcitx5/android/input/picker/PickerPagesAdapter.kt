@@ -74,11 +74,20 @@ class PickerPagesAdapter(
 
     private val recentlyUsed = RecentlyUsed(recentlyUsedFileName, density.pageSize)
 
+    internal var recentItems: List<String> = recentlyUsed.items
+        private set
+
     fun insertRecent(text: String) {
         if (text.length == 1 && text[0].code.let { it in Digit || it in FullWidthDigit }) return
         recentlyUsed.insert(text)
-        // ViewPager2 can retain the recent page while another category is open.
-        // Persisting the history alone does not rebind that cached page.
+    }
+
+    fun refreshRecent() {
+        val items = recentlyUsed.items
+        if (items == recentItems) return
+        // Keep a stable snapshot while the user repeatedly taps the recent page.
+        // Refresh only when that page or the picker is entered again.
+        recentItems = items
         notifyItemChanged(0)
     }
 
@@ -113,7 +122,7 @@ class PickerPagesAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         if (position == 0) {
             // RecentlyUsed content should be displayed as-is, without popups
-            holder.ui.setItems(recentlyUsed.items)
+            holder.ui.setItems(recentItems)
         } else {
             holder.ui.setItems(pages[position], policy)
         }
