@@ -44,6 +44,9 @@ interface ClipboardDao {
     @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 ORDER BY pinned DESC, timestamp DESC")
     fun allEntries(): PagingSource<Int, ClipboardEntry>
 
+    @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 AND imagePath IS NOT NULL AND sourceUri IS NOT NULL ORDER BY timestamp DESC")
+    suspend fun imageEntriesWithSource(): List<ClipboardEntry>
+
     @Query("SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE ((:imagePath IS NULL AND imagePath IS NULL AND text=:text) OR (:imagePath IS NOT NULL AND imagePath=:imagePath)) AND sensitive=:sensitive AND deleted=0 LIMIT 1")
     suspend fun find(text: String, imagePath: String? = null, sensitive: Boolean = false): ClipboardEntry?
 

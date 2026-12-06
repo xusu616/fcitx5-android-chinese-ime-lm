@@ -12,6 +12,7 @@ import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.core.content.IntentCompat
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.utils.parcelable
 import timber.log.Timber
@@ -24,6 +25,7 @@ import timber.log.Timber
 class MediaDeleteRequestActivity : Activity() {
 
     private var targetUri: Uri? = null
+    private var batchUris: ArrayList<Uri>? = null
     private var entryId: Int = -1
     private var strict: Boolean = false
     private var requestId: String? = null
@@ -35,6 +37,7 @@ class MediaDeleteRequestActivity : Activity() {
         disableTransition(isOpen = true)
 
         targetUri = intent.parcelable(EXTRA_URI)
+        batchUris = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_BATCH_URIS, Uri::class.java)
         entryId = intent.getIntExtra(EXTRA_ENTRY_ID, -1)
         strict = intent.getBooleanExtra(EXTRA_STRICT, false)
         requestId = intent.getStringExtra(EXTRA_REQUEST_ID)
@@ -109,7 +112,12 @@ class MediaDeleteRequestActivity : Activity() {
     private fun deliverResult(uri: Uri, approved: Boolean) {
         if (resultDelivered) return
         resultDelivered = true
-        ClipboardManager.onDeleteRequestResult(applicationContext, uri, entryId, strict, approved, requestId)
+        val uris = batchUris
+        if (uris != null) {
+            ClipboardManager.onDeleteRequestResult(applicationContext, uris, -1, strict, approved, requestId)
+        } else {
+            ClipboardManager.onDeleteRequestResult(applicationContext, uri, entryId, strict, approved, requestId)
+        }
     }
 
     private fun disableTransition(isOpen: Boolean) {
@@ -126,6 +134,7 @@ class MediaDeleteRequestActivity : Activity() {
         private const val REQUEST_DELETE = 1
         private const val EXTRA_INTENT_SENDER = "intent_sender"
         private const val EXTRA_URI = "uri"
+        private const val EXTRA_BATCH_URIS = "batch_uris"
         private const val EXTRA_ENTRY_ID = "entry_id"
         private const val EXTRA_STRICT = "strict"
         private const val EXTRA_REQUEST_ID = "request_id"
@@ -138,7 +147,8 @@ class MediaDeleteRequestActivity : Activity() {
             uri: Uri,
             entryId: Int,
             strict: Boolean,
-            requestId: String
+            requestId: String,
+            batchUris: ArrayList<Uri>? = null
         ) {
             val intent = Intent(context, MediaDeleteRequestActivity::class.java).apply {
                 if (context !is Activity) {
@@ -150,6 +160,7 @@ class MediaDeleteRequestActivity : Activity() {
                 putExtra(EXTRA_ENTRY_ID, entryId)
                 putExtra(EXTRA_STRICT, strict)
                 putExtra(EXTRA_REQUEST_ID, requestId)
+                if (batchUris != null) putParcelableArrayListExtra(EXTRA_BATCH_URIS, batchUris)
             }
             val options = ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
             context.startActivity(intent, options)

@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.clipboard
 
+import android.app.AlertDialog
 import android.view.View
 import android.widget.PopupMenu
 import androidx.annotation.Keep
@@ -155,12 +156,43 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                     promptDeleteAll(ClipboardManager.haveUnpinned())
                 }
             }
+            deleteScreenshotSourcesButton.setOnClickListener {
+                promptDeleteScreenshotSources()
+            }
         }
     }
 
     override fun onCreateView(): View = ui.root
 
     private var promptMenu: PopupMenu? = null
+    private var screenshotSourcesJob: Job? = null
+    private var screenshotSourcesDialog: AlertDialog? = null
+
+    private fun promptDeleteScreenshotSources() {
+        if (!ClipboardManager.hasMediaReadPermission(context)) {
+            context.toast(R.string.screenshot_sources_permission_required)
+            return
+        }
+        screenshotSourcesJob?.cancel()
+        screenshotSourcesDialog?.dismiss()
+        screenshotSourcesJob = service.lifecycleScope.launch {
+            val entries = ClipboardManager.screenshotSources()
+            if (entries.isEmpty()) {
+                context.toast(R.string.no_screenshot_sources)
+                return@launch
+            }
+            val dialog = AlertDialog.Builder(context)
+                .setTitle(R.string.delete_screenshot_sources)
+                .setMessage(context.getString(R.string.delete_screenshot_sources_confirmation, entries.size))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.delete) { _, _ ->
+                    ClipboardManager.deleteScreenshotSources(service, entries)
+                }
+                .create()
+            screenshotSourcesDialog = dialog
+            service.showDialog(dialog)
+        }
+    }
 
     private fun promptDeleteAll(skipPinned: Boolean) {
         promptMenu?.dismiss()
@@ -216,6 +248,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         adapter.onDetached()
         adapterSubmitJob?.cancel()
         promptMenu?.dismiss()
+        screenshotSourcesJob?.cancel()
+        screenshotSourcesDialog?.dismiss()
         entryActions.dismiss()
     }
 

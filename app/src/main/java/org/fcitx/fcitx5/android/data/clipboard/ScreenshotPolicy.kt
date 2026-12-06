@@ -4,7 +4,14 @@
  */
 package org.fcitx.fcitx5.android.data.clipboard
 
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+
 internal object ScreenshotPolicy {
+    fun isConfirmedSource(confirmed: ClipboardEntry, current: ClipboardEntry): Boolean =
+        confirmed.id == current.id && !current.deleted &&
+            !current.sourceUri.isNullOrEmpty() && !current.imagePath.isNullOrEmpty() &&
+            confirmed.sourceUri == current.sourceUri && confirmed.imagePath == current.imagePath
+
     fun shouldDeleteMediaOnPaste(
         autoDelete: Boolean,
         strictDelete: Boolean,

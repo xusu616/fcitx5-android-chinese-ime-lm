@@ -57,12 +57,18 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = ctx.getString(R.string.delete_all)
     }
 
+    val deleteScreenshotSourcesButton = ToolButton(ctx, R.drawable.ic_baseline_delete_24, theme).apply {
+        contentDescription = ctx.getString(R.string.delete_screenshot_sources)
+    }
+
     val extension = horizontalLayout {
         add(deleteAllButton, lParams(dp(40), dp(40)))
+        add(deleteScreenshotSourcesButton, lParams(dp(40), dp(40)))
     }
 
     private fun setDeleteButtonShown(enabled: Boolean) {
         deleteAllButton.visibility = if (enabled) View.VISIBLE else View.INVISIBLE
+        deleteScreenshotSourcesButton.visibility = deleteAllButton.visibility
     }
 
     fun switchUiByState(state: ClipboardStateMachine.State) {

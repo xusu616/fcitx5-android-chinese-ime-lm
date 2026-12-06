@@ -339,4 +339,9 @@
     <string name="clipboard_media_permission_granted">Granted (silent deletion enabled)</string>
     <string name="clipboard_media_permission_read_only">Read granted (system prompt on delete)</string>
     <string name="clipboard_media_permission_denied">Not granted (screenshot detection disabled)</string>
+    <string name="delete_screenshot_sources">Delete screenshot originals</string>
+    <string name="delete_screenshot_sources_confirmation">Permanently delete %1$d original screenshots linked to images currently in the clipboard from the system gallery? Clipboard image copies and pin states will be kept. System originals cannot be restored by the clipboard.</string>
+    <string name="no_screenshot_sources">No screenshot originals to delete</string>
+    <string name="screenshot_sources_permission_required">Allow photo access in screenshot media permissions before deleting originals</string>
+    <string name="screenshot_sources_delete_failed">Could not delete screenshot originals. Clipboard copies are kept.</string>
 </resources>

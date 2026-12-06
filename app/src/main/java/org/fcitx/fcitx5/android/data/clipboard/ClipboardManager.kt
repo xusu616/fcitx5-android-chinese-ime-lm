@@ -25,6 +25,7 @@ import androidx.annotation.Keep
 import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -43,6 +44,8 @@ import org.fcitx.fcitx5.android.utils.WeakHashSet
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.clipboardManager
 import org.fcitx.fcitx5.android.utils.timestamp
+import org.fcitx.fcitx5.android.utils.toast
+import org.fcitx.fcitx5.android.R
 import timber.log.Timber
 import java.io.File
 import java.util.UUID
@@ -175,6 +178,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     private val deletingUris = ConcurrentHashMap.newKeySet<String>()
     private val pendingDeleteRequests = ConcurrentHashMap.newKeySet<String>()
+    private val deleteRequestResults = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
 
     internal val mediaDeleteFocus = MediaDeleteFocusState()
 
@@ -390,15 +394,91 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         strict: Boolean,
         approved: Boolean,
         requestId: String? = null,
+    ) = onDeleteRequestResult(context, listOf(uri), entryId, strict, approved, requestId)
+
+    internal fun onDeleteRequestResult(
+        context: Context,
+        uris: List<Uri>,
+        entryId: Int,
+        strict: Boolean,
+        approved: Boolean,
+        requestId: String?,
     ) {
         mediaDeleteFocus.finish(requestId)
-        val uriStr = uri.toString()
-        deletingUris.remove(uriStr)
+        uris.forEach { deletingUris.remove(it.toString()) }
+        val result = requestId?.let { deleteRequestResults.remove(it) }
         launch(Dispatchers.IO) {
-            if (approved || !mediaUriExists(context, uri) || !strict) {
-                clearEntrySourceUri(entryId, uriStr)
+            var completed = false
+            try {
+                var deletedAll = approved
+                uris.forEach { uri ->
+                    var deleted = approved
+                    if (approved && Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                        // Android 10's recoverable request grants write access; unlike
+                        // createDeleteRequest on Android 11+, it does not delete the file.
+                        deleted = try {
+                            context.contentResolver.delete(uri, null, null) > 0 || !mediaUriExists(context, uri)
+                        } catch (e: SecurityException) {
+                            Timber.w(e, "Screenshot delete permission was not granted")
+                            false
+                        }
+                    }
+                    if (deleted || !mediaUriExists(context, uri) || !strict) {
+                        clearEntrySourceUri(entryId, uri.toString())
+                    }
+                    deletedAll = deletedAll && deleted
+                }
+                completed = deletedAll
+            } finally {
+                result?.complete(completed)
             }
         }
+    }
+
+    private suspend fun requestMediaDeletion(
+        context: Context,
+        sender: IntentSender,
+        uris: List<Uri>,
+        entryId: Int,
+        strict: Boolean,
+        origin: MediaDeleteFocusState.Editor?,
+    ): Boolean {
+        val requestId = UUID.randomUUID().toString()
+        val result = CompletableDeferred<Boolean>()
+        deleteRequestResults[requestId] = result
+        pendingDeleteRequests.add(requestId)
+        val launched = withContext(Dispatchers.Main) {
+            try {
+                if (origin != null && (context as? FcitxInputMethodService)?.captureMediaDeleteOrigin() == origin) {
+                    mediaDeleteFocus.begin(requestId, origin)
+                }
+                MediaDeleteRequestActivity.launch(
+                    context, sender, uris.first(), entryId, strict, requestId,
+                    batchUris = if (uris.size > 1) ArrayList(uris) else null
+                )
+                true
+            } catch (ex: Exception) {
+                Timber.w(ex, "Failed to launch media delete request")
+                false
+            }
+        }
+        if (!launched) {
+            mediaDeleteFocus.cancel(requestId)
+            pendingDeleteRequests.remove(requestId)
+            deleteRequestResults.remove(requestId)
+            withContext(Dispatchers.Main) { context.toast(R.string.screenshot_sources_delete_failed) }
+            return false
+        }
+        // Preserve the existing guard for a background launch silently rejected by Android.
+        launch {
+            delay(3_000L)
+            if (pendingDeleteRequests.remove(requestId)) {
+                mediaDeleteFocus.cancel(requestId)
+                uris.forEach { deletingUris.remove(it.toString()) }
+                deleteRequestResults.remove(requestId)?.complete(false)
+            }
+        }
+        return result.await()
     }
 
     private suspend fun deleteSourceMediaUri(
@@ -407,20 +487,20 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         fallbackSourceUri: String,
         strict: Boolean,
         origin: MediaDeleteFocusState.Editor?,
-    ) {
+    ): Boolean {
         val effectiveUriStr = if (entryId > 0) {
             val dbEntry = clbDao.getAny(entryId)
             if (dbEntry != null) {
-                dbEntry.sourceUri ?: return
+                dbEntry.sourceUri ?: return false
             } else if (strict) {
                 fallbackSourceUri
             } else {
-                return
+                return false
             }
         } else {
             fallbackSourceUri
         }
-        deleteMediaUri(context, Uri.parse(effectiveUriStr), entryId, strict, origin)
+        return deleteMediaUri(context, Uri.parse(effectiveUriStr), entryId, strict, origin)
     }
 
     private suspend fun deleteMediaUri(
@@ -429,15 +509,14 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         entryId: Int,
         strict: Boolean,
         origin: MediaDeleteFocusState.Editor?,
-    ) {
+    ): Boolean {
         val targetUri = resolveMediaStoreImageUri(context, uri) ?: uri
         val uriStr = targetUri.toString()
-        if (!deletingUris.add(uriStr)) return
-        var handedOffToActivity = false
+        if (!deletingUris.add(uriStr)) return false
         try {
             if (!mediaUriExists(context, targetUri)) {
                 clearEntrySourceUri(entryId, uriStr)
-                return
+                return true
             }
             var needDeleteRequest = false
             var intentSender: IntentSender? = null
@@ -445,7 +524,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                 val deleted = context.contentResolver.delete(targetUri, null, null)
                 if (deleted > 0 || !mediaUriExists(context, targetUri)) {
                     clearEntrySourceUri(entryId, uriStr)
-                    return
+                    return true
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     needDeleteRequest = true
@@ -453,7 +532,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             } catch (e: SecurityException) {
                 if (!mediaUriExists(context, targetUri)) {
                     clearEntrySourceUri(entryId, uriStr)
-                    return
+                    return true
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     needDeleteRequest = true
@@ -477,45 +556,67 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                 }
             }
 
-            val sender = intentSender ?: return
-            val requestId = UUID.randomUUID().toString()
-            pendingDeleteRequests.add(requestId)
-            val launched = withContext(Dispatchers.Main) {
-                try {
-                    if (origin != null && (context as? FcitxInputMethodService)?.captureMediaDeleteOrigin() == origin) {
-                        mediaDeleteFocus.begin(requestId, origin)
-                    }
-                    MediaDeleteRequestActivity.launch(
-                        context,
-                        sender,
-                        targetUri,
-                        entryId,
-                        strict,
-                        requestId
-                    )
-                    true
-                } catch (ex: Exception) {
-                    Timber.w(ex, "Failed to launch MediaDeleteRequestActivity for $targetUri")
-                    false
-                }
-            }
-            if (launched) {
-                handedOffToActivity = true
-                // Guard against silent BAL drop where onCreate never runs
-                launch {
-                    delay(3_000L)
-                    if (pendingDeleteRequests.remove(requestId)) {
-                        mediaDeleteFocus.cancel(requestId)
-                        deletingUris.remove(uriStr)
-                    }
-                }
-            } else {
-                mediaDeleteFocus.cancel(requestId)
-                pendingDeleteRequests.remove(requestId)
-            }
+            val sender = intentSender ?: return false
+            return requestMediaDeletion(context, sender, listOf(targetUri), entryId, strict, origin)
         } finally {
-            if (!handedOffToActivity) {
-                deletingUris.remove(uriStr)
+            deletingUris.remove(uriStr)
+        }
+    }
+
+    internal suspend fun screenshotSources(): List<ClipboardEntry> = withContext(Dispatchers.IO) {
+        clbDao.imageEntriesWithSource().filter { entry ->
+            // The originals are only disposable while a usable clipboard copy exists.
+            hasClipboardImageCopy(entry) &&
+                isScreenshotUri(appContext, Uri.parse(requireNotNull(entry.sourceUri)))
+        }.distinctBy { it.sourceUri }
+    }
+
+    private fun hasClipboardImageCopy(entry: ClipboardEntry): Boolean {
+        val path = entry.imagePath ?: return false
+        val file = File(path)
+        return file.isFile && file.length() > 0L
+    }
+
+    internal fun deleteScreenshotSources(context: Context, entries: List<ClipboardEntry>) {
+        val origin = (context as? FcitxInputMethodService)?.captureMediaDeleteOrigin()
+        launch(Dispatchers.IO) {
+            // Recheck the confirmed snapshot. Never include newly captured screenshots.
+            val current = entries.mapNotNull { confirmed ->
+                clbDao.get(confirmed.id)?.takeIf { entry ->
+                    ScreenshotPolicy.isConfirmedSource(confirmed, entry) &&
+                        hasClipboardImageCopy(entry) &&
+                        entry.sourceUri != null && isScreenshotUri(context, Uri.parse(entry.sourceUri))
+                }
+            }.distinctBy { it.sourceUri }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hasMediaManagePermission(context)) {
+                // Reuse silent deletion when permitted. Older Android needs individual
+                // recoverable requests; await them to keep dialog/focus ownership serial.
+                for (entry in current) {
+                    if (!deleteSourceMediaUri(context, entry.id, requireNotNull(entry.sourceUri), true, origin)) break
+                }
+                return@launch
+            }
+            // MediaStore limits delete requests to 2000 items for targetSdk 36+.
+            for (batch in current.chunked(2000)) {
+                val uris = batch.mapNotNull { entry ->
+                    val uri = resolveMediaStoreImageUri(context, Uri.parse(requireNotNull(entry.sourceUri)))
+                    uri?.takeIf { deletingUris.add(it.toString()) }
+                }
+                if (uris.isEmpty()) continue
+                try {
+                    val sender = MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+                    if (!requestMediaDeletion(context, sender, uris, -1, true, origin)) break
+                } catch (e: SecurityException) {
+                    Timber.w(e, "No permission to request screenshot source deletion")
+                    withContext(Dispatchers.Main) { context.toast(R.string.screenshot_sources_delete_failed) }
+                    break
+                } catch (e: IllegalArgumentException) {
+                    Timber.w(e, "Screenshot source delete request was rejected")
+                    withContext(Dispatchers.Main) { context.toast(R.string.screenshot_sources_delete_failed) }
+                    break
+                } finally {
+                    uris.forEach { deletingUris.remove(it.toString()) }
+                }
             }
         }
     }

@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android
 
 import org.fcitx.fcitx5.android.data.clipboard.ScreenshotPolicy
+import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +13,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenshotPolicyTest {
+
+    @Test
+    fun confirmedSourceDoesNotBroadenToNewlyCapturedOrReplacedImages() {
+        val confirmed = ClipboardEntry(
+            id = 7, text = "", imagePath = "/clipboard/copy.png",
+            sourceUri = "content://media/external/images/media/123"
+        )
+        assertTrue(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed))
+        assertTrue(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(pinned = true)))
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(id = 8)))
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(sourceUri = "content://media/external/images/media/456")))
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(imagePath = "/clipboard/replacement.png")))
+    }
+
+    @Test
+    fun deletedEntriesAndCopiesWithoutAnOriginalAreExcluded() {
+        val confirmed = ClipboardEntry(
+            id = 7, text = "", imagePath = "/clipboard/copy.png",
+            sourceUri = "content://media/external/images/media/123"
+        )
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(deleted = true)))
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(sourceUri = null)))
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed, confirmed.copy(imagePath = null)))
+        assertFalse(ScreenshotPolicy.isConfirmedSource(confirmed.copy(sourceUri = null), confirmed.copy(sourceUri = null)))
+    }
 
     @Test
     fun strictDeleteTriggersRegardlessOfCommitResultOrAutoDelete() {
