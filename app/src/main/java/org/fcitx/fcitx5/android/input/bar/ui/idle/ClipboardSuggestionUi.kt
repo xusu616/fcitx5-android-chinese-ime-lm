@@ -57,6 +57,7 @@ class ClipboardSuggestionUi(override val ctx: Context, private val theme: Theme)
             after(icon, spacing)
             endOfParent(spacing)
             centerVertically()
+            constrainedWidth = true
         })
     }
 
@@ -69,6 +70,12 @@ class ClipboardSuggestionUi(override val ctx: Context, private val theme: Theme)
         add(suggestionView, lParams(wrapContent, matchConstraints) {
             centerInParent()
             verticalMargin = dp(4)
+            constrainedWidth = true
         })
+    }
+
+    fun setExtraStartButtonWidth(width: Int) {
+        // Logical end padding also balances the controls in RTL layouts.
+        root.setPaddingRelative(0, 0, width, 0)
     }
 }

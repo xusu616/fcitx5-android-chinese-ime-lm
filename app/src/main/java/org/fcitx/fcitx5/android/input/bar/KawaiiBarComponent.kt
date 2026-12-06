@@ -19,7 +19,6 @@ import android.widget.ViewAnimator
 import android.widget.inline.InlineContentView
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -245,9 +244,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             expandToolbarByDefault == isToolbarManuallyToggled -> IdleUi.State.Empty
             else -> IdleUi.State.Toolbar
         }
-        idleUi.clipboardToolbarEmojiButton.isVisible =
+        idleUi.setClipboardToolbarEmojiVisible(
             (newState == IdleUi.State.Toolbar || newState == IdleUi.State.Clipboard) &&
             clipboardSuggestionState.showToolbarEmojiButton(toolbarEmojiKey.getValue())
+        )
         if (newState != IdleUi.State.Clipboard) dismissClipboardEntryMenu()
         if (newState == idleUi.currentState) return
         idleUi.updateState(newState, fromUser)

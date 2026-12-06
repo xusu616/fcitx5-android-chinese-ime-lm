@@ -100,6 +100,13 @@ class IdleUi(
 
     val clipboardUi = ClipboardSuggestionUi(ctx, theme)
 
+    fun setClipboardToolbarEmojiVisible(visible: Boolean) {
+        clipboardToolbarEmojiButton.isVisible = visible
+        // The extra start button has no counterpart at the end. Balance its width
+        // inside the clipboard page so the suggestion stays centered on the whole bar.
+        clipboardUi.setExtraStartButtonWidth(if (visible) ctx.dp(KawaiiBarComponent.HEIGHT) else 0)
+    }
+
     val numberRow = NumberRow(ctx, theme).apply {
         visibility = View.GONE
     }
