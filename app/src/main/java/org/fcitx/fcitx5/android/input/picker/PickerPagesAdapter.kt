@@ -77,6 +77,9 @@ class PickerPagesAdapter(
     fun insertRecent(text: String) {
         if (text.length == 1 && text[0].code.let { it in Digit || it in FullWidthDigit }) return
         recentlyUsed.insert(text)
+        // ViewPager2 can retain the recent page while another category is open.
+        // Persisting the history alone does not rebind that cached page.
+        notifyItemChanged(0)
     }
 
     fun getCategoryList(): List<PickerData.Category> {
