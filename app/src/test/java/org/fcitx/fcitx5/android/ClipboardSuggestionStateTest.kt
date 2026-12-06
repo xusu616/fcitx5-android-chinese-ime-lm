@@ -11,6 +11,24 @@ import org.junit.Test
 
 class ClipboardSuggestionStateTest {
     @Test
+    fun expandedClipboardToolbarKeepsAnEmojiEntryBesideTheArrow() {
+        val state = ClipboardSuggestionState()
+        assertFalse(state.showToolbarEmojiButton(enabled = true))
+        state.update(hasContent = true)
+        assertFalse(state.showToolbarEmojiButton(enabled = true))
+        state.toggleToolbar()
+        assertTrue(state.showToolbarEmojiButton(enabled = true))
+        assertFalse(state.useEmojiButton(enabled = true))
+        assertFalse(state.showToolbarEmojiButton(enabled = false))
+        state.toggleToolbar()
+        assertFalse(state.showToolbarEmojiButton(enabled = true))
+        state.toggleToolbar()
+        state.update(hasContent = false)
+        assertFalse(state.showToolbarEmojiButton(enabled = true))
+        assertTrue(state.useEmojiButton(enabled = true))
+    }
+
+    @Test
     fun noSuggestionUsesConfiguredEmojiButton() {
         val state = ClipboardSuggestionState()
         assertTrue(state.useEmojiButton(enabled = true))

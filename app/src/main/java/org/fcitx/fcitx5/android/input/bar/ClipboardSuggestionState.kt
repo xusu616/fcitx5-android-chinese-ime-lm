@@ -23,4 +23,6 @@ internal class ClipboardSuggestionState {
     }
 
     fun useEmojiButton(enabled: Boolean): Boolean = enabled && !isAvailable
+
+    fun showToolbarEmojiButton(enabled: Boolean): Boolean = enabled && isAvailable && showToolbar
 }

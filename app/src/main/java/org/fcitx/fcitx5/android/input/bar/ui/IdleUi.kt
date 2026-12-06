@@ -15,6 +15,7 @@ import android.view.animation.AnimationSet
 import android.view.animation.TranslateAnimation
 import android.widget.Space
 import android.widget.ViewAnimator
+import androidx.core.view.isVisible
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
@@ -86,6 +87,11 @@ class IdleUi(
         iconRotation = menuButtonRotation
     }
 
+    val clipboardToolbarEmojiButton = ToolButton(ctx, R.drawable.ic_baseline_tag_faces_24, theme).apply {
+        contentDescription = ctx.getString(R.string.emoji_and_symbols)
+        isVisible = false
+    }
+
     val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme)
 
     val emptyBar = Space(ctx)
@@ -126,8 +132,12 @@ class IdleUi(
 
     private val idleBody = constraintLayout {
         val size = dp(KawaiiBarComponent.HEIGHT)
-        add(menuButton, lParams(size, size) {
+        add(clipboardToolbarEmojiButton, lParams(size, size) {
             startOfParent()
+            centerVertically()
+        })
+        add(menuButton, lParams(size, size) {
+            after(clipboardToolbarEmojiButton)
             centerVertically()
         })
         add(hideKeyboardButton, lParams(size, size) {
