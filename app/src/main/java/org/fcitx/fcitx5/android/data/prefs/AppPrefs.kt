@@ -32,6 +32,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val firstRun = bool("first_run", true)
         val lastSymbolLayout = string("last_symbol_layout", PickerWindow.Key.Symbol.name)
         val lastPickerType = string("last_picker_type", PickerWindow.Key.Emoji.name)
+        val pickerCategories = PickerWindow.Key.entries.associateWith {
+            int("picker_category_${it.name}", 1)
+        }
+        val pickerPages = PickerWindow.Key.entries.associateWith {
+            int("picker_page_${it.name}", 0)
+        }
         val verboseLog = bool("verbose_log", false)
         val pid = int("pid", 0)
         val editorInfoInspector = bool("editor_info_inspector", false)

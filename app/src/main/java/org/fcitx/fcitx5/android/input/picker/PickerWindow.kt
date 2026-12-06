@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input.picker
 import androidx.core.content.ContextCompat
 import androidx.transition.Transition
 import androidx.viewpager2.widget.ViewPager2
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.broadcast.ReturnKeyDrawableComponent
 import org.fcitx.fcitx5.android.input.dependency.theme
@@ -46,6 +47,9 @@ class PickerWindow(
     private val returnKeyDrawable: ReturnKeyDrawableComponent by manager.must()
 
     private val keyBorder by ThemeManager.prefs.keyBorder
+    private val preferences = AppPrefs.getInstance().internal
+    private var savedCategory by preferences.pickerCategories.getValue(key)
+    private var savedPage by preferences.pickerPages.getValue(key)
 
     private lateinit var pickerLayout: PickerLayout
     private lateinit var pickerPagesAdapter: PickerPagesAdapter
@@ -117,13 +121,7 @@ class PickerWindow(
         }
         pager.apply {
             adapter = pickerPagesAdapter
-            // show first symbol category by default, rather than recently used
-            val range = pickerPagesAdapter.getRangeOfCategoryIndex(1)
-            setCurrentItem(range.first, false)
-            // update initial tab and page manually to avoid
-            // "Adding or removing callbacks during dispatch to callbacks"
-            tabsUi.activateTab(1)
-            paginationUi.updatePageCount(range.run { last - first + 1 })
+            restorePage()
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageScrolled(
                     position: Int,
@@ -137,6 +135,9 @@ class PickerWindow(
 
                 override fun onPageSelected(position: Int) {
                     tabsUi.activateTab(pickerPagesAdapter.getCategoryIndexOfPage(position))
+                    val selected = pickerPagesAdapter.getPagePosition(position)
+                    savedCategory = selected.categoryIndex
+                    savedPage = selected.pageInCategory
                     popup.dismissAll()
                 }
             })
@@ -145,9 +146,20 @@ class PickerWindow(
 
     override fun onCreateBarExtension() = pickerLayout.tabsUi.root
 
+    private fun restorePage(position: PickerPagePosition = PickerPagePosition(savedCategory, savedPage)) {
+        val page = pickerPagesAdapter.resolvePage(position)
+        pickerLayout.pager.setCurrentItem(page, false)
+        val range = pickerPagesAdapter.getCategoryRangeOfPage(page)
+        pickerLayout.tabsUi.activateTab(pickerPagesAdapter.getCategoryIndexOfPage(page))
+        pickerLayout.paginationUi.updatePageCount(range.last - range.first + 1)
+        pickerLayout.paginationUi.updateScrollProgress(page - range.first, 0f)
+    }
+
     override fun onAttached() {
         pickerLayout.embeddedKeyboard.also {
+            val position = PickerPagePosition(savedCategory, savedPage)
             pickerPagesAdapter.refreshIfNeeded()
+            restorePage(position)
             it.onReturnDrawableUpdate(returnKeyDrawable.resourceId)
             it.keyActionListener = keyActionListener
         }

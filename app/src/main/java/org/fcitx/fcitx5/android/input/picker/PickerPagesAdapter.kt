@@ -98,6 +98,12 @@ class PickerPagesAdapter(
         return categories[cat].second
     }
 
+    internal fun getPagePosition(page: Int): PickerPagePosition =
+        PickerPagePosition.fromPage(page, categories.map { it.second })
+
+    internal fun resolvePage(position: PickerPagePosition): Int =
+        position.resolvePage(categories.map { it.second })
+
     override fun getItemCount() = pages.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {

@@ -64,7 +64,8 @@ import org.fcitx.fcitx5.android.input.editing.TextEditingWindow
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
-import org.fcitx.fcitx5.android.input.picker.PickerWindow
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindow
@@ -323,7 +324,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             )
             menuButton.setOnClickListener {
                 if (toolbarEmojiMode) {
-                    windowManager.attachWindow(PickerWindow.Key.Emoji)
+                    openLastPicker()
                 } else {
                     if (clipboardSuggestionState.toggleToolbar()) {
                         evalIdleUiState(fromUser = true)
@@ -415,6 +416,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 }
             }
         }
+    }
+
+    private fun openLastPicker() {
+        commonKeyActionListener.listener.onKeyAction(
+            KeyAction.PickerSwitchAction(), KeyActionListener.Source.Keyboard
+        )
     }
 
     private val candidateUi by lazy {
