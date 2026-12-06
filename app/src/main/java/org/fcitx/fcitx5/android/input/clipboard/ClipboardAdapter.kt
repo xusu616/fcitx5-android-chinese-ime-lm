@@ -150,7 +150,7 @@ abstract class ClipboardAdapter(
                 onPaste(entry)
             }
             root.setOnLongClickListener {
-                entryMenu.show(root, entry, theme) { action, selectedEntry ->
+                entryMenu.show(root, entry) { action, selectedEntry ->
                     when (action) {
                         ClipboardEntryMenu.Action.Pin -> onPin(selectedEntry.id)
                         ClipboardEntryMenu.Action.Unpin -> onUnpin(selectedEntry.id)

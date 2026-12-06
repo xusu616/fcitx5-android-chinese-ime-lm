@@ -410,7 +410,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                                 return@launch
                             }
                             clipboardEntryMenu.show(
-                                idleUi.clipboardUi.suggestionView, entry, theme,
+                                idleUi.clipboardUi.suggestionView, entry,
                                 clipboardEntryActions::perform
                             )
                             if (clipboardTimeoutJob != null) launchClipboardTimeoutJob()
