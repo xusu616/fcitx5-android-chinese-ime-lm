@@ -80,6 +80,10 @@ class PickerWindow(
             else -> {
                 if (it is KeyAction.CommitAction) {
                     pickerPagesAdapter.insertRecent(it.text)
+                    val pager = pickerLayout.pager
+                    if (pager.currentItem != 0 && pager.scrollState == ViewPager2.SCROLL_STATE_IDLE) {
+                        pickerPagesAdapter.refreshRecent()
+                    }
                 }
                 commonKeyActionListener.listener.onKeyAction(it, source)
             }
@@ -113,10 +117,14 @@ class PickerWindow(
             theme, keyActionListener, popupActionListener, data,
             density, key.name, bordered, policy
         )
+        onWindowHidden = { pickerPagesAdapter.refreshRecent() }
         tabsUi.apply {
             setTabs(pickerPagesAdapter.getCategoryList())
             setOnTabClickListener { i ->
-                pager.setCurrentItem(pickerPagesAdapter.getRangeOfCategoryIndex(i).first, false)
+                val page = pickerPagesAdapter.getRangeOfCategoryIndex(i).first
+                val leftRecentPage = pager.currentItem == 0 && page != 0
+                pager.setCurrentItem(page, false)
+                if (leftRecentPage) pickerPagesAdapter.refreshRecent()
             }
         }
         pager.apply {
@@ -134,12 +142,18 @@ class PickerWindow(
                 }
 
                 override fun onPageSelected(position: Int) {
-                    if (position == 0) pickerPagesAdapter.refreshRecent()
                     tabsUi.activateTab(pickerPagesAdapter.getCategoryIndexOfPage(position))
                     val selected = pickerPagesAdapter.getPagePosition(position)
                     savedCategory = selected.categoryIndex
                     savedPage = selected.pageInCategory
                     popup.dismissAll()
+                }
+
+                override fun onPageScrollStateChanged(state: Int) {
+                    if (state == ViewPager2.SCROLL_STATE_IDLE && currentItem != 0) {
+                        // Prepare the cache now; notify RecyclerView outside its scroll callback.
+                        pickerPagesAdapter.refreshRecent { notification -> post(notification) }
+                    }
                 }
             })
         }
@@ -159,7 +173,6 @@ class PickerWindow(
     override fun onAttached() {
         pickerLayout.embeddedKeyboard.also {
             val position = PickerPagePosition(savedCategory, savedPage)
-            pickerPagesAdapter.refreshRecent()
             pickerPagesAdapter.refreshIfNeeded()
             restorePage(position)
             it.onReturnDrawableUpdate(returnKeyDrawable.resourceId)
@@ -170,6 +183,7 @@ class PickerWindow(
     override fun onDetached() {
         popup.dismissAll()
         pickerLayout.embeddedKeyboard.keyActionListener = null
+        pickerPagesAdapter.refreshRecent()
     }
 
     override val showTitle = false

@@ -82,13 +82,13 @@ class PickerPagesAdapter(
         recentlyUsed.insert(text)
     }
 
-    fun refreshRecent() {
+    fun refreshRecent(dispatchNotification: (Runnable) -> Unit = { it.run() }) {
         val items = recentlyUsed.items
         if (items == recentItems) return
         // Keep a stable snapshot while the user repeatedly taps the recent page.
-        // Refresh only when that page or the picker is entered again.
+        // Refresh when that page or the picker is left, or while another page is active.
         recentItems = items
-        notifyItemChanged(0)
+        dispatchNotification(Runnable { notifyItemChanged(0) })
     }
 
     fun getCategoryList(): List<PickerData.Category> {
