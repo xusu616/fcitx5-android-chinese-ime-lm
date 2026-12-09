@@ -23,6 +23,7 @@
     <queries tools:node="removeAll" />
 
     <queries>
+        <package android:name="com.coloros.smartsidebar" />
         <intent>
             <action android:name="${applicationId}.plugin.MANIFEST" />
         </intent>

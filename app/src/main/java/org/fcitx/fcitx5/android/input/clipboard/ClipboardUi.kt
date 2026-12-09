@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.clipboard
 
 import android.content.Context
 import android.view.View
+import android.view.Gravity
 import android.widget.ViewAnimator
 import androidx.transition.Fade
 import androidx.transition.TransitionManager
@@ -24,6 +25,8 @@ import splitties.views.dsl.core.horizontalLayout
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
+import splitties.views.dsl.core.textView
+import splitties.views.dsl.core.wrapContent
 import splitties.views.dsl.recyclerview.recyclerView
 import timber.log.Timber
 
@@ -61,9 +64,59 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = ctx.getString(R.string.delete_screenshot_sources)
     }
 
-    val extension = horizontalLayout {
+    val shareImagesButton = ToolButton(ctx, R.drawable.ic_baseline_share_24, theme).apply {
+        contentDescription = ctx.getString(R.string.share_selected_images)
+    }
+
+    val transferDockButton = ToolButton(ctx, R.drawable.ic_baseline_move_to_inbox_24, theme).apply {
+        contentDescription = ctx.getString(R.string.add_to_transfer_dock)
+    }
+
+    val moreImageActionsButton = ToolButton(ctx, R.drawable.ic_baseline_more_vert_24, theme).apply {
+        contentDescription = ctx.getString(R.string.more_image_actions)
+    }
+
+    val cancelImageSelectionButton = ToolButton(ctx, R.drawable.ic_baseline_close_24, theme).apply {
+        contentDescription = ctx.getString(R.string.close_image_selection)
+    }
+
+    private val selectedCount = textView {
+        gravity = Gravity.CENTER
+        setTextColor(theme.altKeyTextColor)
+        textSize = 12f
+        setPadding(dp(4), 0, dp(4), 0)
+    }
+
+    private val normalTools = horizontalLayout {
         add(deleteAllButton, lParams(dp(40), dp(40)))
         add(deleteScreenshotSourcesButton, lParams(dp(40), dp(40)))
+    }
+
+    private val selectionTools = horizontalLayout {
+        visibility = View.GONE
+        add(selectedCount, lParams(wrapContent, dp(40)))
+        add(shareImagesButton, lParams(dp(40), dp(40)))
+        add(transferDockButton, lParams(dp(40), dp(40)))
+        add(moreImageActionsButton, lParams(dp(40), dp(40)))
+        add(cancelImageSelectionButton, lParams(dp(40), dp(40)))
+    }
+
+    val extension = horizontalLayout {
+        add(normalTools, lParams(wrapContent, dp(40)))
+        add(selectionTools, lParams(wrapContent, dp(40)))
+    }
+
+    fun updateImageSelection(active: Boolean, count: Int, transferDockAvailable: Boolean) {
+        normalTools.visibility = if (active) View.GONE else View.VISIBLE
+        selectionTools.visibility = if (active) View.VISIBLE else View.GONE
+        selectedCount.text = count.toString()
+        selectedCount.contentDescription = ctx.getString(R.string.selected_images_count, count)
+        shareImagesButton.isEnabled = count > 0
+        shareImagesButton.alpha = if (count > 0) 1f else 0.4f
+        transferDockButton.isEnabled = count > 0
+        transferDockButton.alpha = shareImagesButton.alpha
+        transferDockButton.visibility = if (transferDockAvailable) View.VISIBLE else View.GONE
+        moreImageActionsButton.visibility = if (count == 1) View.VISIBLE else View.GONE
     }
 
     private fun setDeleteButtonShown(enabled: Boolean) {

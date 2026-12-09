@@ -59,6 +59,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
     @Keep
     private val clipboardEnabledListener = ManagedPreference.OnChangeListener<Boolean> { _, it ->
+        if (!it) adapter.cancelImageSelection()
         stateMachine.push(
             ClipboardListeningUpdated, ClipboardListeningEnabled to it
         )
@@ -76,6 +77,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         Pager(PagingConfig(pageSize = 16)) { ClipboardManager.allEntries() }
     }
     private var adapterSubmitJob: Job? = null
+    private var imageActionJob: Job? = null
+    private val transferDockAvailable by lazy { ClipboardImageShare.canAddToTransferDock(context) }
 
     private val adapter: ClipboardAdapter by lazy {
         object : ClipboardAdapter(
@@ -100,11 +103,22 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
 
             override fun onShare(entry: ClipboardEntry) {
-                entryActions.share(entry)
+                if (!entry.imagePath.isNullOrEmpty()) {
+                    imageActionJob?.cancel()
+                    imageActionJob = entryActions.shareImages(listOf(entry.id), toTransferDock = false)
+                } else {
+                    entryActions.share(entry)
+                }
             }
 
             override fun onDelete(id: Int) {
+                removeSelectedImage(id)
                 entryActions.delete(id)
+            }
+
+            override fun onImageSelectionChanged(active: Boolean, count: Int) {
+                imageActionJob?.cancel()
+                ui.updateImageSelection(active, count, transferDockAvailable)
             }
 
             override fun onPaste(entry: ClipboardEntry) {
@@ -132,6 +146,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                     recyclerView: RecyclerView,
                     viewHolder: RecyclerView.ViewHolder
                 ): Int {
+                    if (adapter.isSelectingImages) return 0
                     return makeMovementFlags(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT)
                 }
 
@@ -159,7 +174,31 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             deleteScreenshotSourcesButton.setOnClickListener {
                 promptDeleteScreenshotSources()
             }
+            shareImagesButton.setOnClickListener { shareSelectedImages(toTransferDock = false) }
+            transferDockButton.setOnClickListener { shareSelectedImages(toTransferDock = true) }
+            cancelImageSelectionButton.setOnClickListener { adapter.cancelImageSelection() }
+            moreImageActionsButton.setOnClickListener {
+                // The selection can change while the button's touch gesture is in progress.
+                val id = adapter.selectedImageIds.singleOrNull() ?: return@setOnClickListener
+                imageActionJob?.cancel()
+                imageActionJob = service.lifecycleScope.launch {
+                    val entry = ClipboardManager.get(id)
+                    if (entry == null) {
+                        adapter.removeSelectedImage(id)
+                        context.toast(R.string.clipboard_images_unavailable)
+                    } else {
+                        adapter.showEntryMenu(moreImageActionsButton, entry)
+                    }
+                }
+            }
         }
+    }
+
+    private fun shareSelectedImages(toTransferDock: Boolean) {
+        val ids = adapter.selectedImageIds
+        if (ids.isEmpty()) return
+        imageActionJob?.cancel()
+        imageActionJob = entryActions.shareImages(ids, toTransferDock)
     }
 
     override fun onCreateView(): View = ui.root
@@ -233,6 +272,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         ui.switchUiByState(initialState)
         adapter.addLoadStateListener {
             val empty = it.append.endOfPaginationReached && adapter.itemCount < 1
+            if (empty) adapter.cancelImageSelection()
             stateMachine.push(ClipboardDbUpdated, ClipboardDbEmpty to empty)
         }
         adapterSubmitJob = service.lifecycleScope.launch {
@@ -245,12 +285,18 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
     override fun onDetached() {
         clipboardEnabledPref.unregisterOnChangeListener(clipboardEnabledListener)
-        adapter.onDetached()
+        onInputViewHidden()
         adapterSubmitJob?.cancel()
         promptMenu?.dismiss()
         screenshotSourcesJob?.cancel()
         screenshotSourcesDialog?.dismiss()
         entryActions.dismiss()
+    }
+
+    override fun onInputViewHidden() {
+        imageActionJob?.cancel()
+        imageActionJob = null
+        adapter.onDetached()
     }
 
     override val title: String by lazy {

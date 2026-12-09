@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.clipboard
 
 import android.annotation.SuppressLint
 import android.content.ClipData
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -18,6 +19,9 @@ import com.google.android.material.snackbar.BaseTransientBottomBar.BaseCallback
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.snackbar.SnackbarContentLayout
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
@@ -88,24 +92,67 @@ internal class ClipboardEntryActions(
     }
 
     fun share(entry: ClipboardEntry) {
-        val target = Intent(Intent.ACTION_SEND).apply {
-            if (!entry.imagePath.isNullOrEmpty()) {
-                val file = File(entry.imagePath)
-                val uri = FileProvider.getUriForFile(
-                    context, "${context.packageName}.clipboard.fileprovider", file
-                )
-                type = entry.type.ifEmpty { "image/png" }
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } else {
+        val target = if (!entry.imagePath.isNullOrEmpty()) {
+            prepareImageShare(listOf(entry)) ?: run {
+                context.toast(R.string.clipboard_images_unavailable)
+                return
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, entry.text)
             }
         }
-        val chooser = Intent.createChooser(target, null).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        launchShare(target, toTransferDock = false)
+    }
+
+    fun shareImages(ids: List<Int>, toTransferDock: Boolean): Job = service.lifecycleScope.launch {
+        val target = withContext(Dispatchers.IO) {
+            val entries = ArrayList<ClipboardEntry>(ids.size)
+            for (id in ids) {
+                entries.add(ClipboardManager.get(id) ?: return@withContext null)
+            }
+            prepareImageShare(entries)
         }
-        service.startActivity(chooser)
+        if (target == null) {
+            context.toast(R.string.clipboard_images_unavailable)
+            return@launch
+        }
+        launchShare(target, toTransferDock)
+    }
+
+    private fun prepareImageShare(entries: List<ClipboardEntry>): Intent? {
+        val images = ArrayList<ClipboardImageShare.Image>(entries.size)
+        for (entry in entries) {
+            val path = entry.imagePath ?: return null
+            val file = File(path)
+            if (!file.isFile || file.length() == 0L) return null
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.clipboard.fileprovider", file)
+            val mimeType = entry.type.takeIf { it.startsWith("image/") }
+                ?: context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") }
+                ?: return null
+            images.add(ClipboardImageShare.Image(uri, mimeType))
+        }
+        return ClipboardImageShare.createIntent(images)
+    }
+
+    private fun launchShare(target: Intent, toTransferDock: Boolean) {
+        val outgoing = if (toTransferDock) {
+            Intent(target).setPackage(ClipboardImageShare.TRANSFER_DOCK_PACKAGE)
+        } else {
+            Intent.createChooser(target, null)
+        }.apply {
+            clipData = target.clipData
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or (target.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }
+        try {
+            service.startActivity(outgoing)
+        } catch (e: ActivityNotFoundException) {
+            context.toast(if (toTransferDock) R.string.transfer_dock_unavailable else R.string.clipboard_image_share_failed)
+        } catch (e: SecurityException) {
+            Timber.w(e, "Image share target denied access")
+            context.toast(R.string.clipboard_image_share_failed)
+        }
     }
 
     fun delete(id: Int) {

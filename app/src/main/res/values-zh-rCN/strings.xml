@@ -306,6 +306,14 @@
     <string name="open_input_method_settings">打开输入法设置</string>
     <string name="delete_all">全部删除</string>
     <string name="share">分享</string>
+    <string name="share_selected_images">分享所选图片</string>
+    <string name="add_to_transfer_dock">加入中转站</string>
+    <string name="transfer_dock_unavailable">中转站暂不可用，请尝试系统分享</string>
+    <string name="close_image_selection">取消图片多选</string>
+    <string name="selected_images_count">已选 %1$d 张</string>
+    <string name="more_image_actions">更多图片操作</string>
+    <string name="clipboard_images_unavailable">部分所选图片已失效，请重新选择</string>
+    <string name="clipboard_image_share_failed">无法分享所选图片</string>
     <string name="emoji_and_symbols">表情和符号</string>
     <string name="default_emoji_skin_tone">默认表情肤色</string>
     <string name="emoji_skin_tone_none">无</string>

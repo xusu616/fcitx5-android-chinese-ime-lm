@@ -12,6 +12,7 @@ import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.View
 import android.widget.ImageView
+import android.widget.CheckBox
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
@@ -22,6 +23,7 @@ import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.endOfParent
 import splitties.views.dsl.constraintlayout.lParams
+import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.imageView
@@ -57,6 +59,21 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
         }
     }
 
+    private val selectionCheckBox = CheckBox(ctx).apply {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+        buttonTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(theme.genericActiveBackgroundColor, theme.altKeyTextColor)
+        )
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(theme.clipboardEntryColor)
+        }
+    }
+
     val layout = constraintLayout {
         add(textView, lParams(matchParent, wrapContent) {
             centerVertically()
@@ -66,6 +83,10 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
         })
         add(pin, lParams(dp(12), dp(12)) {
             bottomOfParent(dp(2))
+            endOfParent(dp(2))
+        })
+        add(selectionCheckBox, lParams(dp(32), dp(32)) {
+            topOfParent(dp(2))
             endOfParent(dp(2))
         })
     }
@@ -89,6 +110,7 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
     }
 
     fun setEntry(text: String, imagePath: String?, pinned: Boolean) {
+        root.contentDescription = if (!imagePath.isNullOrEmpty()) ctx.getString(R.string.clipboard_image_preview) else null
         if (!imagePath.isNullOrEmpty()) {
             textView.visibility = View.GONE
             imageView.visibility = View.VISIBLE
@@ -101,4 +123,12 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
     }
 
     fun setEntry(text: String, pinned: Boolean) = setEntry(text, null, pinned)
+
+    fun setImageSelection(active: Boolean, selected: Boolean, isImage: Boolean) {
+        selectionCheckBox.visibility = if (active && isImage) View.VISIBLE else View.GONE
+        selectionCheckBox.isChecked = selected
+        root.isSelected = selected
+        root.isEnabled = !active || isImage
+        root.alpha = if (active && !isImage) 0.45f else 1f
+    }
 }

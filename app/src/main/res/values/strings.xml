@@ -306,6 +306,14 @@
     <string name="open_input_method_settings">Open input method settings</string>
     <string name="delete_all">Delete all</string>
     <string name="share">Share</string>
+    <string name="share_selected_images">Share selected images</string>
+    <string name="add_to_transfer_dock">Add to Transfer Dock</string>
+    <string name="transfer_dock_unavailable">Transfer Dock is unavailable. Try sharing instead.</string>
+    <string name="close_image_selection">Cancel image selection</string>
+    <string name="selected_images_count">%1$d selected</string>
+    <string name="more_image_actions">More image actions</string>
+    <string name="clipboard_images_unavailable">A selected image is no longer available. Select your images again.</string>
+    <string name="clipboard_image_share_failed">Unable to share the selected images</string>
     <string name="emoji_and_symbols">Emoji &amp; Symbols</string>
     <string name="default_emoji_skin_tone">Default emoji skin tone modifier</string>
     <string name="emoji_skin_tone_none">No modifier</string>

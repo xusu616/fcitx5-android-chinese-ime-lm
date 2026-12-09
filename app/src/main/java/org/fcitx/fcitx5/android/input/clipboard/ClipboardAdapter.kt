@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
@@ -47,6 +48,7 @@ abstract class ClipboardAdapter(
         }
 
         private val thumbnailCache = object : LruCache<String, Bitmap>(32) {}
+        private val selectionPayload = Any()
 
         /**
          * excerpt text to show on ClipboardEntryUi, to reduce render time of very long text
@@ -89,6 +91,42 @@ abstract class ClipboardAdapter(
     }
 
     private val entryMenu = ClipboardEntryMenu()
+    private val imageSelection = ClipboardImageSelection()
+
+    val isSelectingImages: Boolean get() = imageSelection.isActive
+    val selectedImageIds: List<Int> get() = imageSelection.ids
+
+    private fun updateImageSelection() {
+        entryMenu.dismiss()
+        notifyItemRangeChanged(0, itemCount, selectionPayload)
+        onImageSelectionChanged(imageSelection.isActive, imageSelection.count)
+    }
+
+    fun cancelImageSelection() {
+        if (!imageSelection.isActive) return
+        imageSelection.clear()
+        updateImageSelection()
+    }
+
+    fun removeSelectedImage(id: Int) {
+        imageSelection.remove(id)
+        if (imageSelection.isActive) updateImageSelection()
+    }
+
+    private fun bindImageSelection(holder: ViewHolder, entry: ClipboardEntry) {
+        holder.entryUi.setImageSelection(
+            imageSelection.isActive, imageSelection.contains(entry.id), !entry.imagePath.isNullOrEmpty()
+        )
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it === selectionPayload }) {
+            val entry = getItem(position)
+            if (entry == null) bindPlaceholder(holder) else bindImageSelection(holder, entry)
+        } else {
+            onBindViewHolder(holder, position)
+        }
+    }
 
     class ViewHolder(val entryUi: ClipboardEntryUi) : RecyclerView.ViewHolder(entryUi.root)
 
@@ -119,7 +157,11 @@ abstract class ClipboardAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val entry = getItem(position) ?: return
+        val entry = getItem(position)
+        if (entry == null) {
+            bindPlaceholder(holder)
+            return
+        }
         with(holder.entryUi) {
             setEntry(excerptText(entry.text, entry.sensitive && maskSensitive), entry.imagePath, entry.pinned)
             if (!entry.imagePath.isNullOrEmpty()) {
@@ -147,20 +189,50 @@ abstract class ClipboardAdapter(
                 imageView.setImageDrawable(null)
             }
             root.setOnClickListener {
-                onPaste(entry)
+                if (imageSelection.isActive) {
+                    if (!entry.imagePath.isNullOrEmpty()) {
+                        imageSelection.toggle(entry.id)
+                        updateImageSelection()
+                    }
+                } else {
+                    onPaste(entry)
+                }
             }
             root.setOnLongClickListener {
-                entryMenu.show(root, entry) { action, selectedEntry ->
-                    when (action) {
-                        ClipboardEntryMenu.Action.Pin -> onPin(selectedEntry.id)
-                        ClipboardEntryMenu.Action.Unpin -> onUnpin(selectedEntry.id)
-                        ClipboardEntryMenu.Action.Copy -> onCopy(selectedEntry)
-                        ClipboardEntryMenu.Action.Edit -> onEdit(selectedEntry.id)
-                        ClipboardEntryMenu.Action.Share -> onShare(selectedEntry)
-                        ClipboardEntryMenu.Action.Delete -> onDelete(selectedEntry.id)
-                    }
+                if (!entry.imagePath.isNullOrEmpty()) {
+                    if (imageSelection.isActive) imageSelection.toggle(entry.id) else imageSelection.start(entry.id)
+                    updateImageSelection()
+                } else {
+                    showEntryMenu(root, entry)
                 }
                 true
+            }
+        }
+        bindImageSelection(holder, entry)
+    }
+
+    private fun bindPlaceholder(holder: ViewHolder) {
+        // Paging placeholders must not retain another image's actions or selection.
+        with(holder.entryUi) {
+            setEntry("", null, false)
+            imageView.tag = null
+            imageView.setImageDrawable(null)
+            setImageSelection(active = false, selected = false, isImage = false)
+            root.isEnabled = false
+            root.setOnClickListener(null)
+            root.setOnLongClickListener(null)
+        }
+    }
+
+    fun showEntryMenu(anchor: FrameLayout, entry: ClipboardEntry) {
+        entryMenu.show(anchor, entry) { action, selectedEntry ->
+            when (action) {
+                ClipboardEntryMenu.Action.Pin -> onPin(selectedEntry.id)
+                ClipboardEntryMenu.Action.Unpin -> onUnpin(selectedEntry.id)
+                ClipboardEntryMenu.Action.Copy -> onCopy(selectedEntry)
+                ClipboardEntryMenu.Action.Edit -> onEdit(selectedEntry.id)
+                ClipboardEntryMenu.Action.Share -> onShare(selectedEntry)
+                ClipboardEntryMenu.Action.Delete -> onDelete(selectedEntry.id)
             }
         }
     }
@@ -169,7 +241,10 @@ abstract class ClipboardAdapter(
 
     fun onDetached() {
         entryMenu.dismiss()
+        cancelImageSelection()
     }
+
+    open fun onImageSelectionChanged(active: Boolean, count: Int) {}
 
     abstract fun onPaste(entry: ClipboardEntry)
 
