@@ -6,12 +6,16 @@ package org.fcitx.fcitx5.android.input.bar.ui
 
 import android.content.Context
 import android.graphics.Typeface
+import android.text.TextUtils
 import android.view.View
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.constraintlayout.widget.ConstraintLayout
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.after
+import splitties.views.dsl.constraintlayout.before
 import splitties.views.dsl.constraintlayout.bottomOfParent
 import splitties.views.dsl.constraintlayout.centerHorizontally
 import splitties.views.dsl.constraintlayout.centerVertically
@@ -38,6 +42,8 @@ class TitleUi(override val ctx: Context, theme: Theme) : Ui {
         setTextColor(theme.altKeyTextColor)
         gravity = gravityVerticalCenter
         textSize = 16f
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
     }
 
     private var extension: View? = null
@@ -48,9 +54,10 @@ class TitleUi(override val ctx: Context, theme: Theme) : Ui {
             startOfParent()
             bottomOfParent()
         })
-        add(titleText, lParams(wrapContent, dp(40)) {
+        add(titleText, lParams(matchConstraints, dp(40)) {
             topOfParent()
             after(backButton, dp(8))
+            endOfParent(dp(5))
             bottomOfParent()
         })
     }
@@ -73,14 +80,21 @@ class TitleUi(override val ctx: Context, theme: Theme) : Ui {
         titleText.isVisible = showTitle
         extension = view
         root.run {
-            add(view, lParams(matchConstraints, dp(40)) {
+            add(view, lParams(if (showTitle) wrapContent else matchConstraints, dp(40)) {
                 centerVertically()
                 if (showTitle) {
+                    after(backButton, dp(8))
                     endOfParent(dp(5))
+                    constrainedWidth = true
+                    horizontalBias = 1f
                 } else {
                     centerHorizontally()
                 }
             })
+            titleText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                endToEnd = ConstraintLayout.LayoutParams.UNSET
+                before(view)
+            }
         }
     }
 
@@ -88,6 +102,10 @@ class TitleUi(override val ctx: Context, theme: Theme) : Ui {
         extension?.let {
             root.removeView(it)
             extension = null
+            titleText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                endToStart = ConstraintLayout.LayoutParams.UNSET
+                endOfParent(ctx.dp(5))
+            }
         }
     }
 }
