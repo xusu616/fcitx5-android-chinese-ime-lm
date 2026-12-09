@@ -388,7 +388,17 @@ class InputView(
         return kawaiiBar.handleInlineSuggestions(response)
     }
 
+    fun finishInputView() {
+        windowManager.currentWindow?.onInputViewHidden()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != View.VISIBLE) finishInputView()
+    }
+
     override fun onDetachedFromWindow() {
+        finishInputView()
         advancedPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         keyboardPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         // clear DynamicScope, implies that InputView should not be attached again after detached.

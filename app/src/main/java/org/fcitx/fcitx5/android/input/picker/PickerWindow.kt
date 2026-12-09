@@ -117,7 +117,6 @@ class PickerWindow(
             theme, keyActionListener, popupActionListener, data,
             density, key.name, bordered, policy
         )
-        onWindowHidden = { pickerPagesAdapter.refreshRecent() }
         tabsUi.apply {
             setTabs(pickerPagesAdapter.getCategoryList())
             setOnTabClickListener { i ->
@@ -183,6 +182,10 @@ class PickerWindow(
     override fun onDetached() {
         popup.dismissAll()
         pickerLayout.embeddedKeyboard.keyActionListener = null
+        pickerPagesAdapter.refreshRecent()
+    }
+
+    override fun onInputViewHidden() {
         pickerPagesAdapter.refreshRecent()
     }
 

@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.input.picker
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.viewpager2.widget.ViewPager2
 import org.fcitx.fcitx5.android.R
@@ -67,13 +66,6 @@ class PickerLayout(context: Context, theme: Theme, switchKey: KeyDef) :
     val tabsUi = PickerTabsUi(context, theme)
 
     val paginationUi = PickerPaginationUi(context, theme)
-
-    var onWindowHidden: (() -> Unit)? = null
-
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        if (visibility != View.VISIBLE) onWindowHidden?.invoke()
-    }
 
     init {
         add(pager, lParams {

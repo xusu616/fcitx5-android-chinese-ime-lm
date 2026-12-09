@@ -49,6 +49,9 @@ sealed class InputWindow : Dependent {
      */
     abstract fun onDetached()
 
+    /** Called before the whole input view is hidden or its dependency scope is destroyed. */
+    open fun onInputViewHidden() {}
+
     final override fun handle(scopeEvent: ScopeEvent) = manager.handle(scopeEvent)
 
     abstract class SimpleInputWindow<T : SimpleInputWindow<T>> : IUniqueComponent<T>,
