@@ -100,6 +100,19 @@ open class PreeditUi(
             panel.preedit.isNotEmpty() &&
             panel.preedit.flags.singleOrNull()?.hasFlag(TextFormatFlag.DontCommit) == true
 
+    /** Returns true when entering spelling editing consumed the first rightward step. */
+    fun beginSpaceSwipe(forward: Boolean): Boolean {
+        val panel = lastPanel ?: return false
+        if (!canEdit(panel) || editing) return false
+        editing = true
+        update(panel)
+        if (!forward) return false
+        // Rime normally starts at the end; Right there would leave the spelling unchanged.
+        // Enter from the beginning instead, placing the caret after its first letter.
+        moveSpellingCursor?.invoke(1, panel.preedit.toString())
+        return true
+    }
+
     var visible = false
         private set
 

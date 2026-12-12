@@ -7,12 +7,11 @@ package org.fcitx.fcitx5.android.input.preedit
 import android.view.View
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.core.InputMethodEntry
-import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.context
-import org.fcitx.fcitx5.android.input.dependency.fcitx
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.mechdancer.dependency.Dependent
 import org.mechdancer.dependency.UniqueComponent
@@ -26,7 +25,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     ManagedHandler by managedHandler() {
 
     private val context by manager.context()
-    private val fcitx by manager.fcitx()
+    private val service by manager.inputMethodService()
     private val theme by manager.theme()
 
     val ui by lazy {
@@ -41,7 +40,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
                 horizontalPadding = dp(8)
             },
             moveSpellingCursor = { offset, spelling ->
-                fcitx.launchOnReady { it.moveRimePreeditCursor(offset, spelling) }
+                service.postFcitxJob { moveRimePreeditCursor(offset, spelling) }
             }
         ).apply {
             // TODO make it customizable
