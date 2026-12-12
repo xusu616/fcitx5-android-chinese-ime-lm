@@ -7,6 +7,11 @@ package org.fcitx.fcitx5.android.data.clipboard
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
 
 internal object ScreenshotPolicy {
+    fun deletionBatches(entries: List<ClipboardEntry>, sdkInt: Int): List<List<ClipboardEntry>> {
+        // API 30 added batch deletion; targetSdk 36+ limits each request to 2000 items.
+        return entries.chunked(if (sdkInt >= 30) 2000 else 1)
+    }
+
     fun isConfirmedSource(confirmed: ClipboardEntry, current: ClipboardEntry): Boolean =
         confirmed.id == current.id && !current.deleted &&
             !current.sourceUri.isNullOrEmpty() && !current.imagePath.isNullOrEmpty() &&

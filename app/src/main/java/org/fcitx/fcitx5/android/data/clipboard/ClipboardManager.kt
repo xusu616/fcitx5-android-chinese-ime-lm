@@ -588,16 +588,14 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                         entry.sourceUri != null && isScreenshotUri(context, Uri.parse(entry.sourceUri))
                 }
             }.distinctBy { it.sourceUri }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hasMediaManagePermission(context)) {
-                // Reuse silent deletion when permitted. Older Android needs individual
-                // recoverable requests; await them to keep dialog/focus ownership serial.
-                for (entry in current) {
+            // MANAGE_MEDIA suppresses confirmation, but does not grant direct write access.
+            // It must not turn a modern batch into one permission Activity per image.
+            for (batch in ScreenshotPolicy.deletionBatches(current, Build.VERSION.SDK_INT)) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    val entry = batch.single()
                     if (!deleteSourceMediaUri(context, entry.id, requireNotNull(entry.sourceUri), true, origin)) break
+                    continue
                 }
-                return@launch
-            }
-            // MediaStore limits delete requests to 2000 items for targetSdk 36+.
-            for (batch in current.chunked(2000)) {
                 val uris = batch.mapNotNull { entry ->
                     val uri = resolveMediaStoreImageUri(context, Uri.parse(requireNotNull(entry.sourceUri)))
                     uri?.takeIf { deletingUris.add(it.toString()) }

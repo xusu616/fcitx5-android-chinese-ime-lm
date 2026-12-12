@@ -13,6 +13,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenshotPolicyTest {
+    @Test
+    fun modernScreenshotDeletionIsBatchedIndependentlyOfMediaManagementGrants() {
+        val entries = List(2001) { ClipboardEntry(id = it + 1, text = "") }
+        assertEquals(emptyList<List<ClipboardEntry>>(), ScreenshotPolicy.deletionBatches(emptyList(), 36))
+        assertEquals(listOf(1), ScreenshotPolicy.deletionBatches(entries.take(1), 36).map { it.size })
+        assertEquals(listOf(2000), ScreenshotPolicy.deletionBatches(entries.take(2000), 36).map { it.size })
+        val batches = ScreenshotPolicy.deletionBatches(entries, 36)
+        assertEquals(listOf(2000, 1), batches.map { it.size })
+        assertEquals(entries, batches.flatten())
+        assertEquals(listOf(3), ScreenshotPolicy.deletionBatches(entries.take(3), 30).map { it.size })
+    }
+
+    @Test
+    fun legacyScreenshotDeletionKeepsIndividualRecoveryRequests() {
+        val entries = List(3) { ClipboardEntry(id = it + 1, text = "") }
+        assertEquals(entries.map { listOf(it) }, ScreenshotPolicy.deletionBatches(entries, 29))
+    }
+
 
     @Test
     fun confirmedSourceDoesNotBroadenToNewlyCapturedOrReplacedImages() {
