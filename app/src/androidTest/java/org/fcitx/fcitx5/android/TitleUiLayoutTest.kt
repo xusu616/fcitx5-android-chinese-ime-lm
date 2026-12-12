@@ -12,7 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.bar.ui.TitleUi
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
-import org.fcitx.fcitx5.android.input.clipboard.ClipboardImageSelectionUi
+import org.fcitx.fcitx5.android.input.clipboard.ClipboardToolbarUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 
 class TitleUiLayoutTest {
     @Test
-    fun theFloatingImageToolbarFitsNarrowScreensWithoutChangingItsBounds() {
+    fun theClipboardToolbarKeepsDeleteAndExitActionsVisibleWhenSelectionStarts() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assertions = FutureTask {
             val context = instrumentation.targetContext
@@ -29,21 +29,42 @@ class TitleUiLayoutTest {
             val height = (40 * density).roundToInt()
             for (direction in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
                 for (widthDp in listOf(240, 412)) {
-                    val ui = ClipboardImageSelectionUi(context, ThemePreset.PixelLight)
+                    val toolbar = ClipboardToolbarUi(context, ThemePreset.PixelLight)
+                    val ui = TitleUi(context, ThemePreset.PixelLight)
                     ui.root.layoutDirection = direction
-                    for (count in listOf(0, 1, 100)) {
-                        ui.update(true, count, transferDockAvailable = true)
-                        val width = (widthDp * density).roundToInt()
+                    ui.setTitle("Clipboard")
+                    ui.addExtension(toolbar.root, showTitle = true)
+                    val width = (widthDp * density).roundToInt()
+                    fun layout() {
                         ui.root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                         ui.root.layout(0, 0, width, height)
-                        ui.root.children.filter { it.visibility == View.VISIBLE }.forEach { child ->
-                            assertTrue("Selection action exceeds toolbar", child.left >= 0 && child.right <= width)
-                        }
-                        assertEquals(height, ui.root.height)
-                        ui.update(false, count, transferDockAvailable = true)
-                        assertEquals(View.INVISIBLE, ui.root.visibility)
                     }
+                    layout()
+                    assertEquals(View.GONE, toolbar.deleteSelectedButton.visibility)
+                    assertEquals(View.VISIBLE, toolbar.deleteAllButton.visibility)
+                    assertEquals(View.VISIBLE, toolbar.deleteScreenshotSourcesButton.visibility)
+
+                    toolbar.updateSelection(true, 1, transferDockAvailable = true)
+                    layout()
+                    val actions = listOf(toolbar.deleteAllButton, toolbar.deleteScreenshotSourcesButton,
+                        toolbar.deleteSelectedButton, toolbar.cancelButton)
+                    actions.forEach { button ->
+                        assertEquals(View.VISIBLE, button.visibility)
+                        assertTrue(button.left >= toolbar.root.scrollX)
+                        assertTrue(button.right <= toolbar.root.scrollX + toolbar.root.width)
+                    }
+                    assertEquals(View.VISIBLE, toolbar.moreButton.visibility)
+                    if (widthDp == 240) {
+                        assertTrue(toolbar.root.canScrollHorizontally(
+                            if (direction == View.LAYOUT_DIRECTION_RTL) -1 else 1
+                        ))
+                    }
+
+                    toolbar.updateSelection(true, 0, transferDockAvailable = true)
+                    assertEquals(View.GONE, toolbar.deleteSelectedButton.visibility)
+                    assertEquals(View.GONE, toolbar.moreButton.visibility)
+                    assertEquals(View.VISIBLE, toolbar.cancelButton.visibility)
                 }
             }
         }

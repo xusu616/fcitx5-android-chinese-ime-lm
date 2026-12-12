@@ -308,6 +308,7 @@
     <string name="share">Share</string>
     <string name="share_selected_images">Share selected images</string>
     <string name="delete_selected_images">Delete selected images</string>
+    <string name="delete_selected_images_confirmation">Delete the %1$d selected images from the clipboard?</string>
     <string name="archive_to_transfer_dock">Save to Transfer Dock</string>
     <string name="clipboard_image_long_press_menu">Show menu when long-pressing clipboard images</string>
     <string name="clipboard_image_long_press_menu_summary">Also open the action menu while selecting images; long-pressing a selected image keeps it selected</string>

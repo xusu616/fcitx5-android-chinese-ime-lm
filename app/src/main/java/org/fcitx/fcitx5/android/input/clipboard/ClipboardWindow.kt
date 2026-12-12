@@ -6,11 +6,7 @@ package org.fcitx.fcitx5.android.input.clipboard
 
 import android.app.AlertDialog
 import android.view.View
-import android.widget.PopupMenu
 import androidx.annotation.Keep
-import androidx.core.text.bold
-import androidx.core.text.buildSpannedString
-import androidx.core.text.color
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -40,11 +36,9 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.utils.EventStateMachine
-import org.fcitx.fcitx5.android.utils.item
 import org.fcitx.fcitx5.android.utils.toast
 import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
-import splitties.resources.styledColor
 
 class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
@@ -78,6 +72,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
     private var adapterSubmitJob: Job? = null
     private var imageActionJob: Job? = null
+    private val deleteMenu = ClipboardDropdownMenu()
+    private var deleteAllPromptJob: Job? = null
     private val transferDockAvailable by lazy { ClipboardImageShare.canAddToTransferDock(context) }
 
     private val adapter: ClipboardAdapter by lazy {
@@ -124,7 +120,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
             override fun onImageSelectionChanged(active: Boolean, count: Int) {
                 imageActionJob?.cancel()
-                ui.updateImageSelection(active, count, transferDockAvailable)
+                deleteMenu.dismiss()
+                ui.toolbar.updateSelection(active, count, transferDockAvailable)
             }
 
             override fun onPaste(entry: ClipboardEntry) {
@@ -172,34 +169,25 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             enableUi.enableButton.setOnClickListener {
                 clipboardEnabledPref.setValue(true)
             }
-            deleteAllButton.setOnClickListener {
-                service.lifecycleScope.launch {
-                    promptDeleteAll(ClipboardManager.haveUnpinned())
-                }
-            }
-            deleteScreenshotSourcesButton.setOnClickListener {
-                promptDeleteScreenshotSources()
-            }
-            shareImagesButton.setOnClickListener { shareSelectedImages(toTransferDock = false) }
-            transferDockButton.setOnClickListener { shareSelectedImages(toTransferDock = true) }
-            deleteSelectedImagesButton.setOnClickListener {
-                val ids = adapter.selectedImageIds.toIntArray()
-                if (ids.isEmpty()) return@setOnClickListener
-                adapter.cancelImageSelection()
-                entryActions.deleteImages(ids)
-            }
-            cancelImageSelectionButton.setOnClickListener { adapter.cancelImageSelection() }
-            moreImageActionsButton.setOnClickListener {
-                // The selection can change while the button's touch gesture is in progress.
-                val id = adapter.selectedImageIds.singleOrNull() ?: return@setOnClickListener
-                imageActionJob?.cancel()
-                imageActionJob = service.lifecycleScope.launch {
-                    val entry = ClipboardManager.get(id)
-                    if (entry == null) {
-                        adapter.removeSelectedImage(id)
-                        context.toast(R.string.clipboard_images_unavailable)
-                    } else {
-                        adapter.showEntryMenu(moreImageActionsButton, entry)
+            with(toolbar) {
+                deleteAllButton.setOnClickListener { promptDeleteAll() }
+                deleteScreenshotSourcesButton.setOnClickListener { promptDeleteScreenshotSources() }
+                shareButton.setOnClickListener { shareSelectedImages(toTransferDock = false) }
+                transferDockButton.setOnClickListener { shareSelectedImages(toTransferDock = true) }
+                deleteSelectedButton.setOnClickListener { promptDeleteSelectedImages() }
+                cancelButton.setOnClickListener { adapter.cancelImageSelection() }
+                moreButton.setOnClickListener {
+                    // The selection can change while the button's touch gesture is in progress.
+                    val id = adapter.selectedImageIds.singleOrNull() ?: return@setOnClickListener
+                    imageActionJob?.cancel()
+                    imageActionJob = service.lifecycleScope.launch {
+                        val entry = ClipboardManager.get(id)
+                        if (entry == null) {
+                            adapter.removeSelectedImage(id)
+                            context.toast(R.string.clipboard_images_unavailable)
+                        } else {
+                            adapter.showEntryMenu(moreButton, entry)
+                        }
                     }
                 }
             }
@@ -215,7 +203,6 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
     override fun onCreateView(): View = ui.root
 
-    private var promptMenu: PopupMenu? = null
     private var screenshotSourcesJob: Job? = null
     private var screenshotSourcesDialog: AlertDialog? = null
 
@@ -245,28 +232,32 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         }
     }
 
-    private fun promptDeleteAll(skipPinned: Boolean) {
-        promptMenu?.dismiss()
-        promptMenu = PopupMenu(context, ui.deleteAllButton).apply {
-            menu.add(buildSpannedString {
-                bold {
-                    color(context.styledColor(android.R.attr.colorAccent)) {
-                        append(context.getString(if (skipPinned) R.string.delete_all_except_pinned else R.string.delete_all_pinned_items))
-                    }
-                }
-            }).isEnabled = false
-            menu.add(android.R.string.cancel)
-            menu.item(android.R.string.ok) {
+    private fun promptDeleteSelectedImages() {
+        val ids = adapter.selectedImageIds.toIntArray()
+        if (ids.isEmpty()) return
+        deleteAllPromptJob?.cancel()
+        deleteMenu.showConfirmation(
+            ui.toolbar.deleteSelectedButton,
+            context.getString(R.string.delete_selected_images_confirmation, ids.size),
+            R.string.delete
+        ) {
+            adapter.cancelImageSelection()
+            entryActions.deleteImages(ids)
+        }
+    }
+
+    private fun promptDeleteAll() {
+        deleteAllPromptJob?.cancel()
+        deleteAllPromptJob = service.lifecycleScope.launch {
+            val skipPinned = ClipboardManager.haveUnpinned()
+            val message = if (skipPinned) R.string.delete_all_except_pinned else R.string.delete_all_pinned_items
+            deleteMenu.showConfirmation(ui.toolbar.deleteAllButton, context.getString(message), R.string.delete) {
                 adapter.cancelImageSelection()
                 service.lifecycleScope.launch {
                     val ids = ClipboardManager.deleteAll(skipPinned)
                     entryActions.showUndoSnackbar(*ids)
                 }
             }
-            setOnDismissListener {
-                if (it === promptMenu) promptMenu = null
-            }
-            show()
         }
     }
 
@@ -278,8 +269,9 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             isEmpty -> AddMore
             else -> Normal
         }
-        stateMachine = ClipboardStateMachine.new(initialState, isEmpty, isListening) {
-            ui.switchUiByState(it)
+        stateMachine = ClipboardStateMachine.new(initialState, isEmpty, isListening) { state ->
+            if (state != Normal) dismissDeleteMenu()
+            ui.switchUiByState(state)
         }
         // manually switch to initial ui
         ui.switchUiByState(initialState)
@@ -300,13 +292,19 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         clipboardEnabledPref.unregisterOnChangeListener(clipboardEnabledListener)
         onInputViewHidden()
         adapterSubmitJob?.cancel()
-        promptMenu?.dismiss()
         screenshotSourcesJob?.cancel()
         screenshotSourcesDialog?.dismiss()
         entryActions.dismiss()
     }
 
+    private fun dismissDeleteMenu() {
+        deleteAllPromptJob?.cancel()
+        deleteAllPromptJob = null
+        deleteMenu.dismiss()
+    }
+
     override fun onInputViewHidden() {
+        dismissDeleteMenu()
         imageActionJob?.cancel()
         imageActionJob = null
         adapter.onDetached()
@@ -316,5 +314,5 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         context.getString(R.string.clipboard)
     }
 
-    override fun onCreateBarExtension(): View = ui.extension
+    override fun onCreateBarExtension(): View = ui.toolbar.root
 }
