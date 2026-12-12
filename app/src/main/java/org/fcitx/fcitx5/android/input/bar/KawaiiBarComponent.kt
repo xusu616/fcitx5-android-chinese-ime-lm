@@ -212,6 +212,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
     }
 
+    fun onInputViewHidden() {
+        dismissClipboardEntryMenu()
+        dismissClipboardEntryActions()
+    }
+
     private fun clearClipboardSuggestion() {
         dismissClipboardEntryMenu()
         clipboardTimeoutJob?.cancel()

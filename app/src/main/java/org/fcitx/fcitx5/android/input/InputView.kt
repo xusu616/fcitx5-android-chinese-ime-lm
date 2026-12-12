@@ -389,6 +389,7 @@ class InputView(
     }
 
     fun finishInputView() {
+        kawaiiBar.onInputViewHidden()
         windowManager.currentWindow?.onInputViewHidden()
     }
 
