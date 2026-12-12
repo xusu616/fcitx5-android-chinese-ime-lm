@@ -47,6 +47,7 @@ internal class ClipboardEntryActions(
     }
     private var snackbarInstance: Snackbar? = null
     private val pendingDeleteIds = arrayListOf<Int>()
+    private var pendingImageShare: Job? = null
 
     fun perform(action: ClipboardEntryMenu.Action, entry: ClipboardEntry) {
         when (action) {
@@ -55,6 +56,7 @@ internal class ClipboardEntryActions(
             ClipboardEntryMenu.Action.Copy -> copy(entry)
             ClipboardEntryMenu.Action.Edit -> edit(entry.id)
             ClipboardEntryMenu.Action.Share -> share(entry)
+            ClipboardEntryMenu.Action.Archive -> shareImages(listOf(entry.id), toTransferDock = true)
             ClipboardEntryMenu.Action.Delete -> delete(entry.id)
         }
     }
@@ -106,19 +108,22 @@ internal class ClipboardEntryActions(
         launchShare(target, toTransferDock = false)
     }
 
-    fun shareImages(ids: List<Int>, toTransferDock: Boolean): Job = service.lifecycleScope.launch {
-        val target = withContext(Dispatchers.IO) {
-            val entries = ArrayList<ClipboardEntry>(ids.size)
-            for (id in ids) {
-                entries.add(ClipboardManager.get(id) ?: return@withContext null)
+    fun shareImages(ids: List<Int>, toTransferDock: Boolean): Job {
+        pendingImageShare?.cancel()
+        return service.lifecycleScope.launch {
+            val target = withContext(Dispatchers.IO) {
+                val entries = ArrayList<ClipboardEntry>(ids.size)
+                for (id in ids) {
+                    entries.add(ClipboardManager.get(id) ?: return@withContext null)
+                }
+                prepareImageShare(entries)
             }
-            prepareImageShare(entries)
-        }
-        if (target == null) {
-            context.toast(R.string.clipboard_images_unavailable)
-            return@launch
-        }
-        launchShare(target, toTransferDock)
+            if (target == null) {
+                context.toast(R.string.clipboard_images_unavailable)
+                return@launch
+            }
+            launchShare(target, toTransferDock)
+        }.also { pendingImageShare = it }
     }
 
     private fun prepareImageShare(entries: List<ClipboardEntry>): Intent? {
@@ -160,6 +165,18 @@ internal class ClipboardEntryActions(
             ClipboardManager.delete(id)
             onDeleted(id)
             showUndoSnackbar(id)
+        }
+    }
+
+    fun deleteImages(ids: IntArray) {
+        service.lifecycleScope.launch {
+            val deletedIds = ClipboardManager.deleteImages(ids)
+            if (deletedIds.isEmpty()) {
+                context.toast(R.string.clipboard_images_unavailable)
+            } else {
+                deletedIds.forEach(onDeleted)
+                showUndoSnackbar(*deletedIds)
+            }
         }
     }
 
@@ -212,6 +229,8 @@ internal class ClipboardEntryActions(
     }
 
     fun dismiss() {
+        pendingImageShare?.cancel()
+        pendingImageShare = null
         snackbarInstance?.dismiss()
     }
 }

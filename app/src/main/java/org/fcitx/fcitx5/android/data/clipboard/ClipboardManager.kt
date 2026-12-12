@@ -854,6 +854,12 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         updateItemCount()
     }
 
+    suspend fun deleteImages(ids: IntArray): IntArray {
+        val deletedIds = clbDao.deleteImages(ids)
+        updateItemCount()
+        return deletedIds
+    }
+
     suspend fun deleteAll(skipPinned: Boolean = true): IntArray {
         val ids = if (skipPinned) {
             clbDao.findUnpinnedIds()

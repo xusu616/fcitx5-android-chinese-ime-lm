@@ -25,8 +25,6 @@ import splitties.views.dsl.core.horizontalLayout
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
-import splitties.views.dsl.core.textView
-import splitties.views.dsl.core.wrapContent
 import splitties.views.dsl.recyclerview.recyclerView
 import timber.log.Timber
 
@@ -34,6 +32,9 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     val recyclerView = recyclerView {
         addItemDecoration(SpacesItemDecoration(dp(4)))
+        // Keep the viewport and scroll geometry fixed when the floating selection bar appears.
+        setPadding(0, 0, 0, dp(40))
+        clipToPadding = false
     }
 
     val enableUi = ClipboardInstructionUi.Enable(ctx, theme)
@@ -49,13 +50,6 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
     private val keyBorder by ThemeManager.prefs.keyBorder
     private val disableAnimation by AppPrefs.getInstance().advanced.disableAnimation
 
-    override val root = coordinatorLayout {
-        if (!keyBorder) {
-            backgroundColor = theme.barColor
-        }
-        add(viewAnimator, defaultLParams(matchParent, matchParent))
-    }
-
     val deleteAllButton = ToolButton(ctx, R.drawable.ic_baseline_delete_sweep_24, theme).apply {
         contentDescription = ctx.getString(R.string.delete_all)
     }
@@ -64,59 +58,28 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = ctx.getString(R.string.delete_screenshot_sources)
     }
 
-    val shareImagesButton = ToolButton(ctx, R.drawable.ic_baseline_share_24, theme).apply {
-        contentDescription = ctx.getString(R.string.share_selected_images)
-    }
+    val imageSelectionUi = ClipboardImageSelectionUi(ctx, theme)
+    val shareImagesButton get() = imageSelectionUi.shareButton
+    val transferDockButton get() = imageSelectionUi.transferDockButton
+    val deleteSelectedImagesButton get() = imageSelectionUi.deleteButton
+    val moreImageActionsButton get() = imageSelectionUi.moreButton
+    val cancelImageSelectionButton get() = imageSelectionUi.cancelButton
 
-    val transferDockButton = ToolButton(ctx, R.drawable.ic_baseline_move_to_inbox_24, theme).apply {
-        contentDescription = ctx.getString(R.string.add_to_transfer_dock)
-    }
-
-    val moreImageActionsButton = ToolButton(ctx, R.drawable.ic_baseline_more_vert_24, theme).apply {
-        contentDescription = ctx.getString(R.string.more_image_actions)
-    }
-
-    val cancelImageSelectionButton = ToolButton(ctx, R.drawable.ic_baseline_close_24, theme).apply {
-        contentDescription = ctx.getString(R.string.close_image_selection)
-    }
-
-    private val selectedCount = textView {
-        gravity = Gravity.CENTER
-        setTextColor(theme.altKeyTextColor)
-        textSize = 12f
-        setPadding(dp(4), 0, dp(4), 0)
-    }
-
-    private val normalTools = horizontalLayout {
+    val extension = horizontalLayout {
         add(deleteAllButton, lParams(dp(40), dp(40)))
         add(deleteScreenshotSourcesButton, lParams(dp(40), dp(40)))
     }
 
-    private val selectionTools = horizontalLayout {
-        visibility = View.GONE
-        add(selectedCount, lParams(wrapContent, dp(40)))
-        add(shareImagesButton, lParams(dp(40), dp(40)))
-        add(transferDockButton, lParams(dp(40), dp(40)))
-        add(moreImageActionsButton, lParams(dp(40), dp(40)))
-        add(cancelImageSelectionButton, lParams(dp(40), dp(40)))
-    }
-
-    val extension = horizontalLayout {
-        add(normalTools, lParams(wrapContent, dp(40)))
-        add(selectionTools, lParams(wrapContent, dp(40)))
+    override val root = coordinatorLayout {
+        if (!keyBorder) backgroundColor = theme.barColor
+        add(viewAnimator, defaultLParams(matchParent, matchParent))
+        add(imageSelectionUi.root, defaultLParams(matchParent, dp(40)).apply {
+            gravity = Gravity.BOTTOM
+        })
     }
 
     fun updateImageSelection(active: Boolean, count: Int, transferDockAvailable: Boolean) {
-        normalTools.visibility = if (active) View.GONE else View.VISIBLE
-        selectionTools.visibility = if (active) View.VISIBLE else View.GONE
-        selectedCount.text = count.toString()
-        selectedCount.contentDescription = ctx.getString(R.string.selected_images_count, count)
-        shareImagesButton.isEnabled = count > 0
-        shareImagesButton.alpha = if (count > 0) 1f else 0.4f
-        transferDockButton.isEnabled = count > 0
-        transferDockButton.alpha = shareImagesButton.alpha
-        transferDockButton.visibility = if (transferDockAvailable) View.VISIBLE else View.GONE
-        moreImageActionsButton.visibility = if (count == 1) View.VISIBLE else View.GONE
+        imageSelectionUi.update(active, count, transferDockAvailable)
     }
 
     private fun setDeleteButtonShown(enabled: Boolean) {

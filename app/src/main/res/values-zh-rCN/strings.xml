@@ -307,6 +307,10 @@
     <string name="delete_all">全部删除</string>
     <string name="share">分享</string>
     <string name="share_selected_images">分享所选图片</string>
+    <string name="delete_selected_images">删除所选图片</string>
+    <string name="archive_to_transfer_dock">存入中转站</string>
+    <string name="clipboard_image_long_press_menu">长按剪切板图片时显示菜单</string>
+    <string name="clipboard_image_long_press_menu_summary">进入多选或长按已选图片时同时弹出操作菜单，已选图片保持勾选</string>
     <string name="add_to_transfer_dock">加入中转站</string>
     <string name="transfer_dock_unavailable">中转站暂不可用，请尝试系统分享</string>
     <string name="close_image_selection">取消图片多选</string>

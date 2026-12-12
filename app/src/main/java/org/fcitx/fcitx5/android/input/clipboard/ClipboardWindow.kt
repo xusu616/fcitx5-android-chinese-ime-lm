@@ -84,7 +84,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         object : ClipboardAdapter(
             theme,
             context.dp(clipboardEntryRadius.toFloat()),
-            clipboardMaskSensitive
+            clipboardMaskSensitive,
+            showImageMenuOnLongPress = { prefs.clipboardImageLongPressMenu.getValue() }
         ) {
             override fun onPin(id: Int) {
                 entryActions.pin(id)
@@ -114,6 +115,11 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             override fun onDelete(id: Int) {
                 removeSelectedImage(id)
                 entryActions.delete(id)
+            }
+
+            override fun onArchive(entry: ClipboardEntry) {
+                imageActionJob?.cancel()
+                imageActionJob = entryActions.shareImages(listOf(entry.id), toTransferDock = true)
             }
 
             override fun onImageSelectionChanged(active: Boolean, count: Int) {
@@ -176,6 +182,12 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
             shareImagesButton.setOnClickListener { shareSelectedImages(toTransferDock = false) }
             transferDockButton.setOnClickListener { shareSelectedImages(toTransferDock = true) }
+            deleteSelectedImagesButton.setOnClickListener {
+                val ids = adapter.selectedImageIds.toIntArray()
+                if (ids.isEmpty()) return@setOnClickListener
+                adapter.cancelImageSelection()
+                entryActions.deleteImages(ids)
+            }
             cancelImageSelectionButton.setOnClickListener { adapter.cancelImageSelection() }
             moreImageActionsButton.setOnClickListener {
                 // The selection can change while the button's touch gesture is in progress.
@@ -245,6 +257,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }).isEnabled = false
             menu.add(android.R.string.cancel)
             menu.item(android.R.string.ok) {
+                adapter.cancelImageSelection()
                 service.lifecycleScope.launch {
                     val ids = ClipboardManager.deleteAll(skipPinned)
                     entryActions.showUndoSnackbar(*ids)

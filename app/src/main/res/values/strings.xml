@@ -307,6 +307,10 @@
     <string name="delete_all">Delete all</string>
     <string name="share">Share</string>
     <string name="share_selected_images">Share selected images</string>
+    <string name="delete_selected_images">Delete selected images</string>
+    <string name="archive_to_transfer_dock">Save to Transfer Dock</string>
+    <string name="clipboard_image_long_press_menu">Show menu when long-pressing clipboard images</string>
+    <string name="clipboard_image_long_press_menu_summary">Also open the action menu while selecting images; long-pressing a selected image keeps it selected</string>
     <string name="add_to_transfer_dock">Add to Transfer Dock</string>
     <string name="transfer_dock_unavailable">Transfer Dock is unavailable. Try sharing instead.</string>
     <string name="close_image_selection">Cancel image selection</string>

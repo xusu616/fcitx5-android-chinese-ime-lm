@@ -23,7 +23,8 @@ import kotlin.math.min
 abstract class ClipboardAdapter(
     private val theme: Theme,
     private val entryRadius: Float,
-    private val maskSensitive: Boolean
+    private val maskSensitive: Boolean,
+    private val showImageMenuOnLongPress: () -> Boolean = { false }
 ) : PagingDataAdapter<ClipboardEntry, ClipboardAdapter.ViewHolder>(diffCallback) {
 
     companion object {
@@ -48,7 +49,6 @@ abstract class ClipboardAdapter(
         }
 
         private val thumbnailCache = object : LruCache<String, Bitmap>(32) {}
-        private val selectionPayload = Any()
 
         /**
          * excerpt text to show on ClipboardEntryUi, to reduce render time of very long text
@@ -92,13 +92,16 @@ abstract class ClipboardAdapter(
 
     private val entryMenu = ClipboardEntryMenu()
     private val imageSelection = ClipboardImageSelection()
+    private val attachedHolders = linkedSetOf<ViewHolder>()
 
     val isSelectingImages: Boolean get() = imageSelection.isActive
     val selectedImageIds: List<Int> get() = imageSelection.ids
 
     private fun updateImageSelection() {
         entryMenu.dismiss()
-        notifyItemRangeChanged(0, itemCount, selectionPayload)
+        attachedHolders.forEach { holder ->
+            holder.boundEntry?.let { bindImageSelection(holder, it) }
+        }
         onImageSelectionChanged(imageSelection.isActive, imageSelection.count)
     }
 
@@ -119,16 +122,27 @@ abstract class ClipboardAdapter(
         )
     }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
-        if (payloads.isNotEmpty() && payloads.all { it === selectionPayload }) {
-            val entry = getItem(position)
-            if (entry == null) bindPlaceholder(holder) else bindImageSelection(holder, entry)
-        } else {
-            onBindViewHolder(holder, position)
-        }
+    override fun onViewAttachedToWindow(holder: ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        attachedHolders.add(holder)
+        holder.boundEntry?.let { bindImageSelection(holder, it) }
     }
 
-    class ViewHolder(val entryUi: ClipboardEntryUi) : RecyclerView.ViewHolder(entryUi.root)
+    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        attachedHolders.remove(holder)
+        super.onViewDetachedFromWindow(holder)
+    }
+
+    override fun onViewRecycled(holder: ViewHolder) {
+        attachedHolders.remove(holder)
+        holder.boundEntry = null
+        bindPlaceholder(holder)
+        super.onViewRecycled(holder)
+    }
+
+    class ViewHolder(val entryUi: ClipboardEntryUi) : RecyclerView.ViewHolder(entryUi.root) {
+        internal var boundEntry: ClipboardEntry? = null
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(ClipboardEntryUi(parent.context, theme, entryRadius))
@@ -158,6 +172,7 @@ abstract class ClipboardAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val entry = getItem(position)
+        holder.boundEntry = entry
         if (entry == null) {
             bindPlaceholder(holder)
             return
@@ -200,8 +215,10 @@ abstract class ClipboardAdapter(
             }
             root.setOnLongClickListener {
                 if (!entry.imagePath.isNullOrEmpty()) {
-                    if (imageSelection.isActive) imageSelection.toggle(entry.id) else imageSelection.start(entry.id)
+                    val showMenu = showImageMenuOnLongPress()
+                    imageSelection.longPress(entry.id, showMenu)
                     updateImageSelection()
+                    if (showMenu) showEntryMenu(root, entry)
                 } else {
                     showEntryMenu(root, entry)
                 }
@@ -232,6 +249,7 @@ abstract class ClipboardAdapter(
                 ClipboardEntryMenu.Action.Copy -> onCopy(selectedEntry)
                 ClipboardEntryMenu.Action.Edit -> onEdit(selectedEntry.id)
                 ClipboardEntryMenu.Action.Share -> onShare(selectedEntry)
+                ClipboardEntryMenu.Action.Archive -> onArchive(selectedEntry)
                 ClipboardEntryMenu.Action.Delete -> onDelete(selectedEntry.id)
             }
         }
@@ -257,6 +275,8 @@ abstract class ClipboardAdapter(
     abstract fun onEdit(id: Int)
 
     abstract fun onShare(entry: ClipboardEntry)
+
+    open fun onArchive(entry: ClipboardEntry) {}
 
     abstract fun onDelete(id: Int)
 

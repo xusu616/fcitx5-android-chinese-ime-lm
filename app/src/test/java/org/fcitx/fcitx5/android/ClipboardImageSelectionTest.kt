@@ -12,6 +12,26 @@ import org.junit.Test
 
 class ClipboardImageSelectionTest {
     @Test
+    fun aLongPressWithMenuEnabledKeepsSelectedImagesAndAddsNewOnes() {
+        val selection = ClipboardImageSelection()
+        selection.longPress(42, showMenu = true)
+        selection.longPress(7, showMenu = true)
+        selection.longPress(42, showMenu = true)
+        assertTrue(selection.isActive)
+        assertEquals(listOf(42, 7), selection.ids)
+    }
+
+    @Test
+    fun aLongPressWithTheDefaultMenuSettingStillTogglesImages() {
+        val selection = ClipboardImageSelection()
+        selection.longPress(42)
+        assertEquals(listOf(42), selection.ids)
+        selection.longPress(42)
+        assertTrue(selection.isActive)
+        assertEquals(emptyList<Int>(), selection.ids)
+    }
+
+    @Test
     fun selectionUsesIdsAndKeepsTheOrderInWhichImagesWereChosen() {
         val selection = ClipboardImageSelection()
         selection.start(42)

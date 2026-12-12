@@ -49,6 +49,7 @@ internal class ClipboardEntryMenu {
         Copy(R.string.copy, R.drawable.ic_baseline_content_copy_24),
         Edit(R.string.edit, R.drawable.ic_baseline_edit_24),
         Share(R.string.share, R.drawable.ic_baseline_share_24),
+        Archive(R.string.archive_to_transfer_dock, R.drawable.ic_baseline_move_to_inbox_24),
         Delete(R.string.delete, R.drawable.ic_baseline_delete_24)
     }
 
@@ -82,6 +83,9 @@ internal class ClipboardEntryMenu {
             add(Action.Copy)
             if (entry.imagePath.isNullOrEmpty()) add(Action.Edit)
             add(Action.Share)
+            if (!entry.imagePath.isNullOrEmpty() && ClipboardImageShare.canAddToTransferDock(anchor.context)) {
+                add(Action.Archive)
+            }
             add(Action.Delete)
         }
         val context = anchor.context

@@ -8,6 +8,7 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 
 @Dao
 interface ClipboardDao {
@@ -76,6 +77,16 @@ interface ClipboardDao {
 
     @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET deleted=1 WHERE id in (:ids)")
     suspend fun markAsDeleted(vararg ids: Int)
+
+    @Query("SELECT id FROM ${ClipboardEntry.TABLE_NAME} WHERE id IN (:ids) AND deleted=0 AND imagePath IS NOT NULL AND imagePath!=''")
+    suspend fun findActiveImageIds(ids: IntArray): IntArray
+
+    @Transaction
+    suspend fun deleteImages(ids: IntArray): IntArray {
+        val deletedIds = findActiveImageIds(ids)
+        markAsDeleted(*deletedIds)
+        return deletedIds
+    }
 
     @Query("UPDATE ${ClipboardEntry.TABLE_NAME} SET DELETED=1 WHERE timestamp<:timestamp AND pinned=0 AND deleted=0")
     suspend fun markUnpinnedAsDeletedEarlierThan(timestamp: Long)

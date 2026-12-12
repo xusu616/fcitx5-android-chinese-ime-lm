@@ -125,7 +125,12 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
     fun setEntry(text: String, pinned: Boolean) = setEntry(text, null, pinned)
 
     fun setImageSelection(active: Boolean, selected: Boolean, isImage: Boolean) {
-        selectionCheckBox.visibility = if (active && isImage) View.VISIBLE else View.GONE
+        // Reserve the checkbox bounds on image cards, so checking never changes their size.
+        selectionCheckBox.visibility = when {
+            !isImage -> View.GONE
+            active -> View.VISIBLE
+            else -> View.INVISIBLE
+        }
         selectionCheckBox.isChecked = selected
         root.isSelected = selected
         root.isEnabled = !active || isImage

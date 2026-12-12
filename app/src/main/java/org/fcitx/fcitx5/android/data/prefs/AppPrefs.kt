@@ -363,6 +363,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val clipboardMaskSensitive = switch(
             R.string.clipboard_mask_sensitive, "clipboard_mask_sensitive", true
         ) { clipboardListening.getValue() }
+        val clipboardImageLongPressMenu = switch(
+            R.string.clipboard_image_long_press_menu,
+            "clipboard_image_long_press_menu",
+            false,
+            R.string.clipboard_image_long_press_menu_summary
+        ) { clipboardListening.getValue() }
         val autoDeletePastedScreenshot = switch(
             R.string.auto_delete_pasted_screenshot,
             "clipboard_auto_delete_pasted_screenshot",

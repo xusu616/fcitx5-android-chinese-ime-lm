@@ -26,6 +26,16 @@ internal class ClipboardImageSelection {
         if (!selectedIds.remove(id)) selectedIds.add(id)
     }
 
+    fun longPress(id: Int, showMenu: Boolean = false) {
+        if (!isActive) {
+            start(id)
+        } else if (showMenu) {
+            selectedIds.add(id)
+        } else {
+            toggle(id)
+        }
+    }
+
     fun remove(id: Int) {
         selectedIds.remove(id)
     }

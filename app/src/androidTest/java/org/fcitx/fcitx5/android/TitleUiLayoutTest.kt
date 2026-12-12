@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.bar.ui.TitleUi
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+import org.fcitx.fcitx5.android.input.clipboard.ClipboardImageSelectionUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,37 @@ import java.util.concurrent.FutureTask
 import kotlin.math.roundToInt
 
 class TitleUiLayoutTest {
+    @Test
+    fun theFloatingImageToolbarFitsNarrowScreensWithoutChangingItsBounds() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val assertions = FutureTask {
+            val context = instrumentation.targetContext
+            val density = context.resources.displayMetrics.density
+            val height = (40 * density).roundToInt()
+            for (direction in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                for (widthDp in listOf(240, 412)) {
+                    val ui = ClipboardImageSelectionUi(context, ThemePreset.PixelLight)
+                    ui.root.layoutDirection = direction
+                    for (count in listOf(0, 1, 100)) {
+                        ui.update(true, count, transferDockAvailable = true)
+                        val width = (widthDp * density).roundToInt()
+                        ui.root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                        ui.root.layout(0, 0, width, height)
+                        ui.root.children.filter { it.visibility == View.VISIBLE }.forEach { child ->
+                            assertTrue("Selection action exceeds toolbar", child.left >= 0 && child.right <= width)
+                        }
+                        assertEquals(height, ui.root.height)
+                        ui.update(false, count, transferDockAvailable = true)
+                        assertEquals(View.INVISIBLE, ui.root.visibility)
+                    }
+                }
+            }
+        }
+        instrumentation.runOnMainSync(assertions)
+        assertions.get()
+    }
+
     @Test
     fun aNarrowTitleBarKeepsImageActionsAndBackButtonApartInBothDirections() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
