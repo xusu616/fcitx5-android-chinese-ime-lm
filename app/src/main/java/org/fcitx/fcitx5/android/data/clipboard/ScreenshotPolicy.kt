@@ -24,6 +24,11 @@ internal object ScreenshotPolicy {
     ): Boolean = strictDelete || (committed && autoDelete)
 
     fun isScreenshotNameOrPath(name: String, pathOrRelative: String): Boolean {
+        // This extra directory restriction is not required for the notification/import fix.
+        // It also excludes specially named screenshot files stored in a Camera directory.
+        if (pathOrRelative.split('/', '\\').any { it.equals("Camera", ignoreCase = true) }) {
+            return false
+        }
         return name.contains("screenshot", ignoreCase = true) ||
             name.contains("screen_shot", ignoreCase = true) ||
             name.contains("screencapture", ignoreCase = true) ||

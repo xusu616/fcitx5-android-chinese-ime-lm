@@ -84,6 +84,14 @@ class ScreenshotPolicyTest {
     }
 
     @Test
+    fun cameraDirectoryIsExcludedEvenWhenTheFilenameLooksLikeAScreenshot() {
+        assertFalse(ScreenshotPolicy.isScreenshotNameOrPath("Screenshot_20261213.png", "DCIM/Camera/"))
+        assertFalse(ScreenshotPolicy.isScreenshotNameOrPath("screencapture_01.jpg", "/storage/emulated/0/DCIM/camera/"))
+        assertFalse(ScreenshotPolicy.isScreenshotNameOrPath("截图_01.jpg", "DCIM\\Camera\\"))
+        assertTrue(ScreenshotPolicy.isScreenshotNameOrPath("Screenshot_20261213.png", "DCIM/Screenshots/"))
+    }
+
+    @Test
     fun mediaStoreAuthorityAndDocumentIdParsing() {
         assertTrue(ScreenshotPolicy.isMediaStoreAuthority("media"))
         assertTrue(ScreenshotPolicy.isMediaStoreAuthority("0@media"))
