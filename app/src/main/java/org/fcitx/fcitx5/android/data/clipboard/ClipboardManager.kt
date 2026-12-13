@@ -48,6 +48,7 @@ import org.fcitx.fcitx5.android.utils.toast
 import org.fcitx.fcitx5.android.R
 import timber.log.Timber
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -116,8 +117,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     private fun registerScreenshotObserver() {
         if (screenshotObserver == null) {
-            val observer = ScreenshotObserver(appContext, Handler(Looper.getMainLooper())) { uri, mimeType, onSaveFailed ->
-                handleScreenshot(uri, mimeType, onSaveFailed)
+            val observer = ScreenshotObserver(appContext, Handler(Looper.getMainLooper())) { uri, mimeType, capturedAt ->
+                handleScreenshot(uri, mimeType, capturedAt)
             }
             screenshotObserver = observer
             try {
@@ -143,22 +144,22 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
-    private fun handleScreenshot(uri: Uri, mimeType: String, onSaveFailed: () -> Unit) {
+    private fun handleScreenshot(uri: Uri, mimeType: String, capturedAt: Long) {
         launch {
             mutex.withLock {
                 try {
+                    if (uri.toString() in deletingUris || uri.toString() in deletedSourceUris) {
+                        return@withLock
+                    }
                     if (clbDao.findBySourceUri(uri.toString()) != null) {
                         return@withLock
                     }
                     val file = saveImageToLocal(appContext, uri, mimeType)
-                    if (file == null) {
-                        onSaveFailed()
-                        return@withLock
-                    }
+                    if (file == null) return@withLock
                     val entry = ClipboardEntry(
                         text = "",
                         imagePath = file.absolutePath,
-                        timestamp = System.currentTimeMillis(),
+                        timestamp = capturedAt,
                         type = mimeType,
                         sourceUri = uri.toString()
                     )
@@ -167,7 +168,9 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                         removeOutdated()
                         clbDao.get(rowId) ?: entry
                     }
-                    updateLastEntry(insertedEntry)
+                    if (ClipboardHistoryPolicy.canPromoteScreenshot(capturedAt, lastEntry?.timestamp, lastClipTimestamp)) {
+                        updateLastEntry(insertedEntry)
+                    }
                     updateItemCount()
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to insert screenshot into clipboard")
@@ -177,6 +180,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     }
 
     private val deletingUris = ConcurrentHashMap.newKeySet<String>()
+    private val deletedSourceUris = ConcurrentHashMap.newKeySet<String>()
     private val pendingDeleteRequests = ConcurrentHashMap.newKeySet<String>()
     private val deleteRequestResults = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
 
@@ -285,17 +289,42 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                 val sizeCol = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
+                var clipDigest: ByteArray? = null
+                var matchedUri: Uri? = null
                 while (cursor.moveToNext()) {
                     val rowSize = if (sizeCol != -1 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else -1L
                     if (clipSize != null && rowSize > 0L && rowSize != clipSize) continue
                     val id = cursor.getLong(idCol)
-                    return ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                    val candidate = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                    if (!isScreenshotUri(context, candidate)) continue
+                    val sourceDigest = clipDigest ?: imageDigest(context, clipUri) ?: return null
+                    clipDigest = sourceDigest
+                    val candidateDigest = imageDigest(context, candidate) ?: continue
+                    if (!sourceDigest.contentEquals(candidateDigest)) continue
+                    // A filename and byte count do not identify a source. Require
+                    // matching contents and leave ambiguous duplicates unbound.
+                    if (matchedUri != null) return null
+                    matchedUri = candidate
                 }
+                return matchedUri
             }
         } catch (e: Exception) {
             Timber.w(e, "Failed to resolve screenshot MediaStore URI for $clipUri")
         }
         return null
+    }
+
+    private fun imageDigest(context: Context, uri: Uri): ByteArray? {
+        return context.contentResolver.openInputStream(uri)?.use { input ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var count = input.read(buffer)
+            while (count != -1) {
+                digest.update(buffer, 0, count)
+                count = input.read(buffer)
+            }
+            digest.digest()
+        }
     }
 
     @JvmStatic
@@ -381,6 +410,13 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
+    private suspend fun onSourceMediaDeleted(entryId: Int, uriStr: String) {
+        // Clearing the deletable source link must not erase the fact that this URI
+        // is gone. Queued captures and a stale system clip can still refer to it.
+        deletedSourceUris.add(uriStr)
+        clearEntrySourceUri(entryId, uriStr)
+    }
+
     internal fun acknowledgeDeleteRequest(requestId: String?) {
         if (requestId != null) {
             pendingDeleteRequests.remove(requestId)
@@ -423,7 +459,9 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                             false
                         }
                     }
-                    if (deleted || !mediaUriExists(context, uri) || !strict) {
+                    if (deleted || !mediaUriExists(context, uri)) {
+                        onSourceMediaDeleted(entryId, uri.toString())
+                    } else if (!strict) {
                         clearEntrySourceUri(entryId, uri.toString())
                     }
                     deletedAll = deletedAll && deleted
@@ -515,15 +553,18 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         if (!deletingUris.add(uriStr)) return false
         try {
             if (!mediaUriExists(context, targetUri)) {
-                clearEntrySourceUri(entryId, uriStr)
+                onSourceMediaDeleted(entryId, uriStr)
                 return true
             }
+            // Revalidate at the external deletion boundary. A saved source URI
+            // alone is not permission to delete a camera photo or another image.
+            if (!isScreenshotUri(context, targetUri)) return false
             var needDeleteRequest = false
             var intentSender: IntentSender? = null
             try {
                 val deleted = context.contentResolver.delete(targetUri, null, null)
                 if (deleted > 0 || !mediaUriExists(context, targetUri)) {
-                    clearEntrySourceUri(entryId, uriStr)
+                    onSourceMediaDeleted(entryId, uriStr)
                     return true
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -531,7 +572,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                 }
             } catch (e: SecurityException) {
                 if (!mediaUriExists(context, targetUri)) {
-                    clearEntrySourceUri(entryId, uriStr)
+                    onSourceMediaDeleted(entryId, uriStr)
                     return true
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -657,6 +698,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                     ?: findRecentScreenshotMediaUri(context, uri)
                     ?: return@launch
                 val mediaUriStr = mediaUri.toString()
+                if (mediaUriStr in deletedSourceUris) return@launch
                 val rawUriStr = uri.toString()
                 val entry = clbDao.findBySourceUri(mediaUriStr)
                     ?: (if (rawUriStr != mediaUriStr) clbDao.findBySourceUri(rawUriStr) else null)
@@ -701,17 +743,63 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     private class ScreenshotObserver(
         private val context: Context,
         handler: Handler,
-        private val onScreenshotDetected: (Uri, String, () -> Unit) -> Unit
+        private val onScreenshotDetected: (Uri, String, Long) -> Unit
     ) : ContentObserver(handler) {
-        private val handledIds = LinkedHashSet<Long>()
+        private var captureState: ScreenshotCaptureState? = null
+
+        init {
+            initializeCaptureState()
+        }
+
+        private fun initializeCaptureState() {
+            if (!hasMediaReadPermission(context)) return
+            val startedAtSeconds = System.currentTimeMillis() / 1000
+            try {
+                // DATE_ADDED has second precision. Snapshot existing rows in the same
+                // second too, so restarting the observer cannot reimport a recent image.
+                val existingIds = mutableSetOf<Long>()
+                context.contentResolver.query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Images.Media._ID),
+                    "${MediaStore.Images.Media.DATE_ADDED} >= ?",
+                    arrayOf(startedAtSeconds.toString()),
+                    null
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                    while (cursor.moveToNext()) existingIds.add(cursor.getLong(idCol))
+                } ?: return
+                captureState = ScreenshotCaptureState(startedAtSeconds, existingIds)
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to initialize screenshot observation")
+            }
+        }
+
+        override fun onChange(selfChange: Boolean) {
+            checkScreenshot(null)
+        }
 
         override fun onChange(selfChange: Boolean, uri: Uri?) {
-            super.onChange(selfChange, uri)
+            checkScreenshot(uri)
+        }
+
+        override fun onChange(selfChange: Boolean, uri: Uri?, flags: Int) {
+            // A deletion is not a capture. Some providers also send unflagged
+            // collection changes; the session boundary and attempted IDs cover those.
+            if (flags and ContentResolver.NOTIFY_DELETE != 0 &&
+                flags and (ContentResolver.NOTIFY_INSERT or ContentResolver.NOTIFY_UPDATE) == 0
+            ) return
             checkScreenshot(uri)
         }
 
         private fun checkScreenshot(changedUri: Uri?) {
             if (!hasMediaReadPermission(context)) return
+            val state = captureState
+            if (state == null) {
+                // Permission may have been granted after registration. Establish a
+                // baseline first instead of importing the gallery on that first change.
+                initializeCaptureState()
+                return
+            }
             try {
                 val projectionList = mutableListOf(
                     MediaStore.Images.Media._ID,
@@ -734,16 +822,19 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                     }
                 } ?: -1L
                 val queryUri = if (specificId >= 0L) changedUri!! else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                val sortOrder = if (specificId >= 0L) null else "${MediaStore.Images.Media.DATE_ADDED} DESC"
+                val sortOrder = if (specificId >= 0L) null else
+                    "${MediaStore.Images.Media.DATE_ADDED} ASC, ${MediaStore.Images.Media._ID} ASC"
+                val now = System.currentTimeMillis() / 1000
+                val earliestDate = maxOf(state.startedAtSeconds, now - ScreenshotCaptureState.MAX_AGE_SECONDS)
 
                 context.contentResolver.query(
                     queryUri,
                     projection,
-                    null,
-                    null,
+                    "${MediaStore.Images.Media.DATE_ADDED} >= ?",
+                    arrayOf(earliestDate.toString()),
                     sortOrder
                 )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
+                    while (cursor.moveToNext()) {
                         val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                         val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
                         val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
@@ -753,17 +844,14 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             val pendingCol = cursor.getColumnIndex(MediaStore.Images.Media.IS_PENDING)
                             if (pendingCol != -1 && cursor.getInt(pendingCol) != 0) {
-                                return
+                                continue
                             }
                         }
 
                         val size = if (sizeCol != -1) cursor.getLong(sizeCol) else 1L
-                        if (size <= 0L) return
+                        if (size <= 0L) continue
 
                         val id = cursor.getLong(idCol)
-                        synchronized(handledIds) {
-                            if (id in handledIds) return
-                        }
                         val name = cursor.getString(nameCol) ?: ""
                         val dateAdded = cursor.getLong(dateAddedCol)
                         val mimeType = cursor.getString(mimeTypeCol) ?: "image/png"
@@ -776,24 +864,9 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                             if (dataCol != -1) cursor.getString(dataCol) ?: "" else ""
                         }
 
-                        val now = System.currentTimeMillis() / 1000
-                        if (kotlin.math.abs(now - dateAdded) <= 15) {
-                            if (isScreenshotNameOrPath(name, pathOrRelative)) {
-                                synchronized(handledIds) {
-                                    if (!handledIds.add(id)) return
-                                    if (handledIds.size > 32) {
-                                        val iter = handledIds.iterator()
-                                        if (iter.hasNext()) {
-                                            iter.next()
-                                            iter.remove()
-                                        }
-                                    }
-                                }
-                                val contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-                                onScreenshotDetected(contentUri, mimeType) {
-                                    synchronized(handledIds) { handledIds.remove(id) }
-                                }
-                            }
+                        if (isScreenshotNameOrPath(name, pathOrRelative) && state.shouldCapture(id, dateAdded, now)) {
+                            val contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                            onScreenshotDetected(contentUri, mimeType, dateAdded * 1000)
                         }
                     }
                 }
@@ -900,6 +973,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
+    @Volatile
     private var lastClipTimestamp = -1L
     private var lastClipHash = 0
 
@@ -924,10 +998,12 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             mutex.withLock {
                 val firstUri = if (clip.itemCount > 0) clip.getItemAt(0)?.uri else null
                 if (firstUri != null) {
+                    val mediaUri = resolveMediaStoreImageUri(appContext, firstUri)
+                    if (mediaUri != null && mediaUri.toString() in deletedSourceUris) return@withLock
                     val existing = resolveLocalFileProviderImagePath(appContext, firstUri)?.let { localPath ->
                         clbDao.findByImagePath(localPath)
                             ?: lastEntry?.takeIf { it.imagePath == localPath }
-                    } ?: (resolveMediaStoreImageUri(appContext, firstUri)
+                    } ?: (mediaUri
                         ?: findRecentScreenshotMediaUri(appContext, firstUri))?.let { mediaUri ->
                         val mediaUriStr = mediaUri.toString()
                         val rawUriStr = firstUri.toString()
@@ -971,14 +1047,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     private suspend fun removeOutdated() {
         val limit = limitPref.getValue()
         val unpinned = clbDao.getAllUnpinned()
-        if (unpinned.size > limit) {
-            // the last one we will keep
-            val last = unpinned
-                .sortedBy { it.id }
-                .getOrNull(unpinned.size - limit)
-            // delete all unpinned before that, or delete all when limit <= 0
-            clbDao.markUnpinnedAsDeletedEarlierThan(last?.timestamp ?: System.currentTimeMillis())
-        }
+        val outdatedIds = ClipboardHistoryPolicy.outdatedIds(unpinned, limit)
+        if (outdatedIds.isNotEmpty()) clbDao.markAsDeleted(*outdatedIds)
     }
 
 }
